@@ -54,6 +54,12 @@ const linked = {};
 let log = [];
 let nextLog = 1;
 let scanUntil = 0;
+let run = null;
+let research = [];
+let settings = {
+    changesEnabled: true, accountLinkedInField: null, contactLinkedInField: null, alternateEmailField: null,
+    activeDays: 180, researchEnabled: true, researchLimit: 5, scanHour: 2
+};
 
 function account(id, Name, Website, grade, score, missing, owner, creator, days, counts, more = {}) {
     accounts[id] = {
@@ -126,14 +132,93 @@ function side(object, id) {
     };
 }
 
+const RESEARCH_FIELDS = ['Website', 'Industry', 'Description', 'NumberOfEmployees', 'BillingCity', 'BillingCountry'];
+const emptyFields = (id) => RESEARCH_FIELDS.filter((name) => !accounts[id].values[name]);
+/** Invented results. The real app gets them from Claude, with a source for each value. */
+const findings = {
+    '001B': [['Industry', 'Energy', 'Energy', 'we design small wind turbines for farms', '/about', true], ['NumberOfEmployees', '201-500', null, 'a team of 201-500 people', 'https://directory.example/northwind', false], ['Description', 'Designs and sells small wind turbines for farms.', 'Designs and sells small wind turbines for farms.', 'we design small wind turbines for farms and rural businesses', '/about', true]],
+    '001E': [['NumberOfEmployees', '38', '38', 'Our 38 people work from one office in Lyon', '/team', true], ['BillingCity', 'Lyon', 'Lyon', 'Our 38 people work from one office in Lyon', '/team', true], ['Description', 'Makes software that checks scientific figures.', 'Makes software that checks scientific figures.', 'software that checks the figures in scientific papers', '', true]],
+    '001J': [['Industry', 'Manufacturing', 'Manufacturing', 'Saltmarsh builds robots that inspect sea walls', '', true], ['NumberOfEmployees', '64', '64', 'Saltmarsh now employs 64 people', '/news/new-office', true], ['BillingCity', 'Galway', 'Galway', 'Visit us in Galway, Ireland', '/contact', true], ['BillingCountry', 'Ireland', 'Ireland', 'Visit us in Galway, Ireland', '/contact', true]]
+};
+function finishRun() {
+    run.status = 'Completed';
+    run.completed = run.accounts;
+    run.cost = 0.014 * run.accounts;
+    run.ids.forEach((id) => {
+        const site = `https://${(accounts[id].values.Website || '').replace(/^www\./, '')}`;
+        const values = (findings[id] || []).filter(([name]) => !accounts[id].values[name]).map(([name, found, value, quote, page, quoteChecked]) => ({
+            id: `${id}-${name}`, fieldName: name, found, value, quote, quoteChecked, foundOn: new Date().toISOString(), sourceUrl: page.startsWith('http') ? page : site + page
+        }));
+        if (values.length) {
+            research = [...research.filter((item) => item.accountId !== id), { id: `r-${id}`, accountId: id, values }];
+        } else {
+            run.notes.push(`${nameOf(id)}: Research found no value with a source.`);
+        }
+    });
+}
+
 export const api = {
+    planResearch({ accountIds }) {
+        if (!settings.researchEnabled) return fail('Research is turned off. An administrator can turn it on in Setup.');
+        const notes = [];
+        const ids = accountIds.filter((id) => {
+            const isDuplicate = pairs.some((pair) => pair.status === 'Open' && pair.strength === 'Likely' && [pair.first, pair.second].includes(id));
+            if (isDuplicate) notes.push(`${nameOf(id)} has a likely duplicate. Merge it first.`);
+            else if (!emptyFields(id).length) notes.push(`${nameOf(id)} has no empty fields for research to fill.`);
+            else return true;
+            return false;
+        });
+        return wait({ accountIds: ids, notes, estimate: ids.length * 0.02, highestLimit: settings.researchLimit });
+    },
+    startResearch({ accountIds, spendingLimit }) {
+        run = { id: 'run1', status: 'Running', message: null, accounts: accountIds.length, completed: 0, cost: 0, spendingLimit, started: new Date().toISOString(), notes: [], ids: accountIds };
+        setTimeout(() => { if (run.status === 'Running') finishRun(); }, 3000);
+        return wait(run.id);
+    },
+    stopResearch() { Object.assign(run, { status: 'Stopped', message: 'A person stopped this run.' }); return wait(); },
+    getLatestRun: () => wait(run),
+    getResearch() {
+        return wait({ total: research.length, accounts: research.map((item) => ({
+            ...item, name: nameOf(item.accountId), values: item.values.map((value) => {
+                const info = accountFields.find((entry) => entry.name === value.fieldName);
+                return { ...value, label: info.label, type: info.type, choices: info.choices, current: accounts[item.accountId].values[value.fieldName] || null };
+            })
+        })) });
+    },
+    approveValues({ researchId, decisions }) {
+        const before = JSON.stringify({ accounts, contacts, linked, pairs });
+        const item = research.find((entry) => entry.id === researchId);
+        const names = decisions.map(({ valueId, value }) => {
+            const { fieldName } = item.values.find((entry) => entry.id === valueId);
+            accounts[item.accountId].values[fieldName] = value;
+            return accountFields.find((entry) => entry.name === fieldName).label;
+        });
+        addLog('Update', 'Account', `Save researched values on ${nameOf(item.accountId)}: ${names.join(', ')}`, before);
+        return api.rejectValues({ researchId, valueIds: decisions.map((entry) => entry.valueId) });
+    },
+    rejectValues({ researchId, valueIds }) {
+        const item = research.find((entry) => entry.id === researchId);
+        item.values = item.values.filter((value) => !valueIds.includes(value.id));
+        research = research.filter((entry) => entry.values.length);
+        return wait();
+    },
+    getSetup() {
+        const list = (...names) => names.map(([value, label]) => ({ value, label: `${label} (${value})` }));
+        return wait({
+            settings, timeZone: 'GMT', suggestions: { accountLinkedInField: 'LinkedIn_Page__c', alternateEmailField: 'Personal_Email__c' },
+            accountTextFields: list(['LinkedIn_Page__c', 'LinkedIn Page'], ['Region_Notes__c', 'Region Notes']),
+            contactTextFields: list(['Nickname__c', 'Nickname']), contactEmailFields: list(['Personal_Email__c', 'Personal Email'])
+        });
+    },
+    saveSetup(input) { settings = { ...input.settings }; return wait(); },
+    checkResearchKey: () => wait('This preview does not connect to Claude.'),
     getSummary() {
         const list = Object.values(accounts);
         const grades = {};
         list.forEach((item) => { grades[item.grade] = (grades[item.grade] || 0) + 1; });
         const likely = (object) => pairs.filter((pair) => pair.object === object && pair.status === 'Open' && pair.strength === 'Likely').length;
         return wait({
-            canReview: true, canAdminister: true, changesEnabled: true, scanIsRunning: Date.now() < scanUntil, lastScan: ago(0.3),
+            canReview: true, canAdminister: true, changesEnabled: settings.changesEnabled, scanIsRunning: Date.now() < scanUntil, lastScan: ago(0.3),
             likelyAccounts: likely('Account'), likelyContacts: likely('Contact'),
             newAccounts7: list.filter((item) => item.days <= 7).length, newAccounts30: list.filter((item) => item.days <= 30).length, grades
         });

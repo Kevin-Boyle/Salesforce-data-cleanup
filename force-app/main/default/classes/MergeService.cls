@@ -363,7 +363,7 @@ public with sharing class MergeService {
 
     private static void finishAppRecords(Request request) {
         List<String> ids = request.removeIds;
-        AppStore.removeProfiles(ids);
+        AppStore.removeAccountRecords(ids);
         List<Duplicate_Pair__c> merged = new List<Duplicate_Pair__c>();
         List<Duplicate_Pair__c> old = new List<Duplicate_Pair__c>();
         Set<String> all = new Set<String>(ids);

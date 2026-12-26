@@ -1,0 +1,84 @@
+.run {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1rem;
+    margin-bottom: 1rem;
+    padding: 0.75rem 1rem;
+    background: #f3f3f3;
+    border-radius: 0.5rem;
+}
+.run details {
+    flex-basis: 100%;
+}
+.run summary {
+    display: list-item;
+    cursor: pointer;
+}
+.notes {
+    list-style: disc;
+    margin: 0.5rem 0 0 1.25rem;
+}
+.card {
+    margin-bottom: 1.25rem;
+    border: 1px solid #dddbda;
+    border-radius: 0.5rem;
+}
+.card h2 {
+    padding: 0.75rem 0.75rem 0.25rem;
+    font-size: 1rem;
+    font-weight: 700;
+}
+.card > .small {
+    padding: 0 0.75rem 0.5rem;
+}
+.card-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.75rem;
+}
+.scroll {
+    overflow-x: auto;
+}
+table {
+    width: 100%;
+    min-width: 46rem;
+    border-collapse: collapse;
+}
+th,
+td {
+    padding: 0.5rem 0.75rem;
+    text-align: left;
+    vertical-align: top;
+    font-weight: 400;
+    white-space: normal;
+    border-bottom: 1px solid #ecebea;
+}
+thead th {
+    font-weight: 700;
+    background: #fafaf9;
+}
+.value {
+    width: 18rem;
+}
+.source {
+    max-width: 24rem;
+    overflow-wrap: anywhere;
+}
+.small {
+    display: block;
+    font-size: 0.75rem;
+    color: #514f4d;
+}
+.link {
+    color: #0b5cab;
+}
+.error {
+    padding: 0.75rem;
+    background: #feded8;
+}
+.empty {
+    padding: 1.5rem 0;
+}

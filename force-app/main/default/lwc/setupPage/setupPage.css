@@ -1,0 +1,47 @@
+.group {
+    max-width: 52rem;
+    margin-bottom: 1.25rem;
+    padding-bottom: 1.25rem;
+    border-bottom: 1px solid #ecebea;
+}
+.group h2 {
+    margin-bottom: 0.5rem;
+    font-size: 1rem;
+    font-weight: 700;
+}
+.help {
+    margin: 0.25rem 0 0.5rem;
+    color: #514f4d;
+}
+.fields {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+    gap: 0.75rem 1rem;
+    margin: 0.5rem 0;
+}
+ol {
+    list-style: decimal;
+    margin: 0.25rem 0 0.75rem 1.5rem;
+}
+.check {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+}
+.link {
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    color: #0b5cab;
+    cursor: pointer;
+}
+.link:hover,
+.link:focus-visible {
+    text-decoration: underline;
+}
+.error {
+    padding: 0.75rem;
+    background: #feded8;
+}

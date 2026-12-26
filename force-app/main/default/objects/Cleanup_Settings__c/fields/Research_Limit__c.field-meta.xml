@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Research_Limit__c</fullName>
+    <inlineHelpText>The most that one research run can spend.</inlineHelpText>
+    <label>Highest Research Limit (USD)</label>
+    <type>Number</type>
+    <precision>10</precision>
+    <scale>2</scale>
+</CustomField>

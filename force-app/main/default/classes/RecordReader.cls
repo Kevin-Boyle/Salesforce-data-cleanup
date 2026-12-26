@@ -12,7 +12,8 @@ public with sharing class RecordReader {
         new Map<String, Map<String, ChildRelationship>>();
     // The app keeps these records up to date itself.
     private static final Set<String> OWN_OBJECTS = new Set<String>{
-        String.valueOf(Account_Profile__c.SObjectType)
+        String.valueOf(Account_Profile__c.SObjectType),
+        String.valueOf(Account_Research__c.SObjectType)
     };
 
     public class Choice {

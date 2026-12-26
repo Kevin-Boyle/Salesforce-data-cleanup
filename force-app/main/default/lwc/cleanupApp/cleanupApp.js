@@ -6,8 +6,10 @@ const VIEWS = [
     { name: 'home', label: 'Home' },
     { name: 'duplicates', label: 'Duplicates' },
     { name: 'accounts', label: 'Account quality' },
+    { name: 'research', label: 'Research' },
     { name: 'people', label: 'People' },
-    { name: 'log', label: 'Change log' }
+    { name: 'log', label: 'Change log' },
+    { name: 'setup', label: 'Setup', isForAdministrator: true }
 ];
 
 /** Shows one view at a time, and moves the user between views. */
@@ -32,7 +34,8 @@ export default class CleanupApp extends LightningElement {
 
     get views() {
         const current = this.view === 'merge' ? 'duplicates' : this.view;
-        return VIEWS.map((item) => ({
+        const isAdministrator = Boolean(this.summary && this.summary.canAdminister);
+        return VIEWS.filter((item) => isAdministrator || !item.isForAdministrator).map((item) => ({
             ...item,
             className: item.name === current ? 'nav-item nav-item-current' : 'nav-item',
             current: item.name === current ? 'page' : null
@@ -56,6 +59,12 @@ export default class CleanupApp extends LightningElement {
     }
     get isLog() {
         return this.view === 'log';
+    }
+    get isResearch() {
+        return this.view === 'research';
+    }
+    get isSetup() {
+        return this.view === 'setup';
     }
     get canChange() {
         return Boolean(this.summary && this.summary.canReview && this.summary.changesEnabled);

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Cost__c</fullName>
+    <inlineHelpText>Calculated from the usage that Claude reports and the prices in the app. The bill from Anthropic is the correct amount.</inlineHelpText>
+    <label>Cost (USD)</label>
+    <type>Number</type>
+    <precision>12</precision>
+    <scale>6</scale>
+</CustomField>

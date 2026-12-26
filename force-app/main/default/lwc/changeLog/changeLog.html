@@ -31,10 +31,7 @@
                                     <lightning-button label="Restore" data-id={row.id} onclick={handleAsk} disabled={cannotRestore}></lightning-button>
                                 </template>
                                 <template lwc:if={row.isConfirming}>
-                                    <p class="confirm">
-                                        This brings back the removed records and moves their linked records back. Changes
-                                        that people made after this stay as they are.
-                                    </p>
+                                    <p class="confirm">{row.confirmText}</p>
                                     <lightning-button variant="brand" label="Restore now" onclick={handleRestore} disabled={isBusy}></lightning-button>
                                     <lightning-button class="slds-m-left_x-small" label="Cancel" onclick={handleCancel} disabled={isBusy}></lightning-button>
                                 </template>

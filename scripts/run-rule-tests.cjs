@@ -8,7 +8,7 @@ const path = require('path');
 const { ApexParserFactory } = require('@apexdevtools/apex-parser');
 
 const CLASSES = path.join(__dirname, '../force-app/main/default/classes');
-const RULES = ['ValueRules', 'DomainRules', 'NameRules', 'MatchResult', 'AccountMatcher', 'AccountGrader', 'ContactMatcher'];
+const RULES = ['ValueRules', 'DomainRules', 'NameRules', 'MatchResult', 'AccountMatcher', 'AccountGrader', 'ContactMatcher', 'ResearchRules'];
 
 const kind = (n) => n.constructor.name.replace(/Context$/, '');
 const kids = (n) => n.children || [];

@@ -18,7 +18,9 @@ public with sharing class RestoreService {
     public static Result restore(Id logId) {
         CleanupAccess.requireChanges();
         Change_Log__c log = [
-            SELECT Id, Action__c, Status__c, Snapshot_Id__c, Details__c, Summary__c, Removed_Ids__c, Object_Type__c
+            SELECT
+                Id, Action__c, Status__c, Snapshot_Id__c, Details__c, Summary__c, Removed_Ids__c, Object_Type__c,
+                Master_Id__c
             FROM Change_Log__c
             WHERE Id = :logId
             WITH USER_MODE
@@ -26,8 +28,11 @@ public with sharing class RestoreService {
         if (log.Action__c == 'Delete' && log.Status__c == 'Completed') {
             return restoreDeleted(log);
         }
+        if (log.Action__c == 'Update' && log.Status__c == 'Completed') {
+            return restoreValues(log);
+        }
         if (log.Action__c != 'Merge' || (log.Status__c != 'Completed' && log.Status__c != 'Check')) {
-            throw new MergeService.MergeException('Only a completed merge or delete can be restored.');
+            throw new MergeService.MergeException('Only a completed merge, delete or update can be restored.');
         }
         MergeService.Snapshot snapshot = SnapshotStore.read(log);
         MergeService.Details details = (MergeService.Details) JSON.deserialize(
@@ -101,41 +106,68 @@ public with sharing class RestoreService {
         return result;
     }
 
-    /** Puts back old values, but only where the field still has the value from the merge. */
-    private static void restoreMasterValues(
-        MergeService.Snapshot snapshot,
+    private static void restoreMasterValues(MergeService.Snapshot snapshot, Result result) {
+        MergeService.Request request = snapshot.request;
+        putBack(Id.valueOf(request.masterId), request.values, snapshot.records[0].values, result);
+    }
+
+    /** Puts back old values, but only where the field still has the value that the app saved. */
+    private static void putBack(
+        Id recordId,
+        Map<String, String> savedValues,
+        Map<String, String> oldValues,
         Result result
     ) {
-        MergeService.Request request = snapshot.request;
-        if (request.values.isEmpty()) {
+        if (savedValues.isEmpty()) {
             return;
         }
-        Id masterId = Id.valueOf(request.masterId);
-        SObject merged = FieldValues.toRecord(masterId, request.values);
-        List<String> names = new List<String>(request.values.keySet());
+        SObject saved = FieldValues.toRecord(recordId, savedValues);
+        List<String> names = new List<String>(savedValues.keySet());
         List<SObject> current = Database.queryWithBinds(
-            'SELECT ' + String.join(names, ', ') + ' FROM ' + String.valueOf(masterId.getSObjectType()) +
-            ' WHERE Id = :masterId',
-            new Map<String, Object>{ 'masterId' => masterId },
+            'SELECT ' + String.join(names, ', ') + ' FROM ' + String.valueOf(recordId.getSObjectType()) +
+            ' WHERE Id = :recordId',
+            new Map<String, Object>{ 'recordId' => recordId },
             AccessLevel.USER_MODE
         );
         if (current.isEmpty()) {
-            throw new MergeService.MergeException('The surviving record was removed after the merge.');
+            throw new MergeService.MergeException('The record was removed after this change.');
         }
-        Map<String, String> oldValues = new Map<String, String>();
+        Map<String, String> changes = new Map<String, String>();
         for (String name : names) {
-            if (FieldValues.isSame(merged, current[0], name)) {
-                oldValues.put(name, snapshot.records[0].values.get(name));
+            if (FieldValues.isSame(saved, current[0], name)) {
+                changes.put(name, oldValues.get(name));
             } else {
-                result.notes.add('This field changed after the merge and was not restored: ' + name);
+                result.notes.add('This field changed again later and was not restored: ' + name);
             }
         }
-        if (!oldValues.isEmpty()) {
+        if (!changes.isEmpty()) {
             Database.DMLOptions options = new Database.DMLOptions();
             options.DuplicateRuleHeader.allowSave = true;
             options.OptAllOrNone = true;
-            Database.update(FieldValues.toRecord(masterId, oldValues), options, AccessLevel.USER_MODE);
+            Database.update(FieldValues.toRecord(recordId, changes), options, AccessLevel.USER_MODE);
         }
+    }
+
+    /** Puts back the values that approved research replaced. */
+    private static Result restoreValues(Change_Log__c log) {
+        ResearchReview.Details details = (ResearchReview.Details) JSON.deserialize(
+            log.Details__c,
+            ResearchReview.Details.class
+        );
+        Result result = new Result();
+        putBack(Id.valueOf(log.Master_Id__c), details.saved, details.previous, result);
+        result.success = true;
+        log.Status__c = 'Restored';
+        AppStore.changeLog(log);
+        AppStore.addLog(new Change_Log__c(
+            Action__c = 'Restore',
+            Status__c = result.notes.isEmpty() ? 'Completed' : 'Check',
+            Object_Type__c = log.Object_Type__c,
+            Master_Id__c = log.Master_Id__c,
+            Summary__c = ('Restore: ' + log.Summary__c).left(255),
+            Details__c = String.join(result.notes, '\n')
+        ));
+        return result;
     }
 
     /** Moves linked records back, but only those that are still on the surviving record. */

@@ -13,6 +13,7 @@
         <span>{countText}</span>
         <template lwc:if={hasSelection}><span>{selectedText}</span></template>
         <lightning-button label="Merge" onclick={handleMerge} disabled={cannotMerge}></lightning-button>
+        <lightning-button label="Research" onclick={handleResearchOpen} disabled={cannotResearch}></lightning-button>
         <lightning-button label="Change owner" onclick={handleReassignOpen} disabled={cannotAct}></lightning-button>
         <lightning-button label="Delete" onclick={handleDeleteOpen} disabled={cannotAct}></lightning-button>
     </div>
@@ -21,6 +22,27 @@
             <lightning-record-picker label="New owner" object-api-name="User" onchange={handleOwner}></lightning-record-picker>
             <div class="panel-actions">
                 <lightning-button variant="brand" label="Change owner" onclick={handleReassign} disabled={cannotSaveOwner}></lightning-button>
+                <lightning-button label="Cancel" onclick={handleClose}></lightning-button>
+            </div>
+        </section>
+    </template>
+    <template lwc:if={plan}>
+        <section class="panel" aria-label="Research accounts">
+            <p>{planText}</p>
+            <template lwc:if={plan.notes.length}>
+                <ul class="notes"><template for:each={plan.notes} for:item="note"><li key={note}>{note}</li></template></ul>
+            </template>
+            <template lwc:if={canStart}>
+                <p>
+                    Claude receives the company name, the website domain and the location. It looks for values for the empty
+                    fields. Nothing is saved on an account until you approve it.
+                </p>
+                <lightning-input type="number" label={limitLabel} value={spendingLimit} min="0" step="0.01" onchange={handleLimit}></lightning-input>
+            </template>
+            <div class="panel-actions">
+                <template lwc:if={canStart}>
+                    <lightning-button variant="brand" label="Start research" onclick={handleResearch} disabled={isBusy}></lightning-button>
+                </template>
                 <lightning-button label="Cancel" onclick={handleClose}></lightning-button>
             </div>
         </section>

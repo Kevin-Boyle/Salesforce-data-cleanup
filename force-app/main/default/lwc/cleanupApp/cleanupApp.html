@@ -16,8 +16,8 @@
         </nav>
         <template lwc:if={showChangesOff}>
             <p class="notice" role="status">
-                Changes are turned off. You can look at everything, but you cannot merge, move or delete records. An
-                administrator can turn changes on in Setup, under Custom Settings.
+                Changes are turned off. You can look at everything, but you cannot change records. An administrator
+                can turn changes on in Setup.
             </p>
         </template>
         <template lwc:if={error}>
@@ -45,10 +45,18 @@
             lwc:if={isAccounts}
             options={options}
             can-change={canChange}
+            can-review={canReview}
             onshow={handleShow}
             onchanged={handleChanged}
         ></c-account-quality>
+        <c-research-review
+            lwc:if={isResearch}
+            can-change={canChange}
+            can-review={canReview}
+            onchanged={handleChanged}
+        ></c-research-review>
         <c-people-report lwc:if={isPeople} onshow={handleShow}></c-people-report>
         <c-change-log lwc:if={isLog} can-change={canChange} onchanged={handleChanged}></c-change-log>
+        <c-setup-page lwc:if={isSetup} onchanged={handleChanged}></c-setup-page>
     </div>
 </template>

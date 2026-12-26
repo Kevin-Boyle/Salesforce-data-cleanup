@@ -3,10 +3,11 @@ import getLog from '@salesforce/apex/CleanupController.getLog';
 import restoreMerge from '@salesforce/apex/CleanupController.restoreMerge';
 import { messageOf, showResult, recordUrl } from 'c/pageHelpers';
 
+// Salesforce keeps removed records for this time. Changed values have no time limit.
 const RESTORE_DAYS = 15;
 const DAY = 24 * 60 * 60 * 1000;
 
-/** Shows each change that people made with the app, and restores merges and deletions. */
+/** Shows each change that people made with the app, and restores merges, deletions and researched values. */
 export default class ChangeLog extends LightningElement {
     @api canChange = false;
     entries = [];
@@ -35,9 +36,9 @@ export default class ChangeLog extends LightningElement {
         return this.entries.map((entry) => {
             const age = Date.now() - new Date(entry.CreatedDate).getTime();
             const canRestore =
-                ['Merge', 'Delete'].includes(entry.Action__c) &&
+                ['Merge', 'Delete', 'Update'].includes(entry.Action__c) &&
                 ['Completed', 'Check'].includes(entry.Status__c) &&
-                age < RESTORE_DAYS * DAY;
+                (entry.Action__c === 'Update' || age < RESTORE_DAYS * DAY);
             return {
                 id: entry.Id,
                 url: recordUrl(entry.Id),
@@ -46,7 +47,11 @@ export default class ChangeLog extends LightningElement {
                 summary: entry.Summary__c,
                 status: entry.Status__c === 'Check' ? 'Completed, please check' : entry.Status__c,
                 canRestore: canRestore && this.confirmId !== entry.Id,
-                isConfirming: this.confirmId === entry.Id
+                isConfirming: this.confirmId === entry.Id,
+                confirmText:
+                    entry.Action__c === 'Update'
+                        ? 'This puts back the values from before this change. A field that changed again later stays as it is.'
+                        : 'This brings back the removed records and moves their linked records back. Changes that people made after this stay as they are.'
             };
         });
     }
@@ -70,7 +75,7 @@ export default class ChangeLog extends LightningElement {
             const result = await restoreMerge({ logId: this.confirmId });
             this.notes = result.notes;
             if (result.success) {
-                showResult(this, 'Restored', 'The removed records are back.', result.notes.length ? 'warning' : 'success');
+                showResult(this, 'Restored', 'The change is undone.', result.notes.length ? 'warning' : 'success');
             }
             this.confirmId = undefined;
             this.dispatchEvent(new CustomEvent('changed'));

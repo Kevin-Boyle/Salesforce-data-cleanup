@@ -30,3 +30,9 @@ export function recordUrl(recordId) {
 export function countOf(number, singular, plural = `${singular}s`) {
     return `${Number(number).toLocaleString()} ${number === 1 ? singular : plural}`;
 }
+
+/** Shows a small amount in US dollars. Research costs less than one cent for each step. */
+export function showDollars(value) {
+    const amount = Number(value) || 0;
+    return `$${amount.toFixed(3).replace(/0$/, '')}`;
+}

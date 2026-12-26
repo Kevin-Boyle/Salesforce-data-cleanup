@@ -2,14 +2,17 @@ import { LightningElement, api } from 'lwc';
 import getAccounts from '@salesforce/apex/AccountsController.getAccounts';
 import reassign from '@salesforce/apex/AccountsController.reassign';
 import removeAccounts from '@salesforce/apex/AccountsController.removeAccounts';
-import { messageOf, showResult, showDate, gradeClass, recordUrl, countOf } from 'c/pageHelpers';
+import planResearch from '@salesforce/apex/ResearchController.planResearch';
+import startResearch from '@salesforce/apex/ResearchController.startResearch';
+import { messageOf, showResult, showDate, showDollars, gradeClass, recordUrl, countOf } from 'c/pageHelpers';
 
 const PAGE_SIZE = 50;
 const MAX_MERGE = 3;
 
-/** Shows the grade of each account, and lets the user fix, merge or delete accounts. */
+/** Shows the grade of each account, and lets the user research, merge or delete accounts. */
 export default class AccountQuality extends LightningElement {
     @api canChange = false;
+    @api canReview = false;
     filters = { grade: '', search: '', createdDays: '', sortBy: 'worst', inactiveOwner: false };
     pageNumber = 0;
     rows = [];
@@ -20,6 +23,8 @@ export default class AccountQuality extends LightningElement {
     isReassigning = false;
     isDeleting = false;
     newOwnerId;
+    plan;
+    spendingLimit;
     notes = [];
     error;
     requestNumber = 0;
@@ -118,6 +123,20 @@ export default class AccountQuality extends LightningElement {
     get cannotMerge() {
         return !this.canChange || this.isBusy || this.selectedIds.length < 2 || this.selectedIds.length > MAX_MERGE;
     }
+    get cannotResearch() {
+        return !this.canReview || !this.hasSelection || this.isBusy;
+    }
+    get canStart() {
+        return this.plan.accountIds.length > 0;
+    }
+    get planText() {
+        return this.canStart
+            ? `Research ${countOf(this.plan.accountIds.length, 'account')}. The estimated cost is ${showDollars(this.plan.estimate)}, paid to Anthropic with your organization's key.`
+            : 'No selected account can be researched now.';
+    }
+    get limitLabel() {
+        return `Stop before the cost is more than (USD, at most ${this.plan.highestLimit})`;
+    }
     get cannotSaveOwner() {
         return !this.newOwnerId || this.isBusy;
     }
@@ -186,17 +205,47 @@ export default class AccountQuality extends LightningElement {
         );
     }
     handleReassignOpen() {
+        this.handleClose();
         this.isReassigning = true;
-        this.isDeleting = false;
     }
     handleDeleteOpen() {
+        this.handleClose();
         this.isDeleting = true;
-        this.isReassigning = false;
     }
     handleClose() {
         this.isReassigning = false;
         this.isDeleting = false;
         this.newOwnerId = undefined;
+        this.plan = undefined;
+    }
+    async handleResearchOpen() {
+        this.handleClose();
+        this.isBusy = true;
+        try {
+            const plan = await planResearch({ accountIds: [...this.selectedIds] });
+            // Twice the estimate leaves room for long pages.
+            this.spendingLimit = Math.min(plan.highestLimit, Math.ceil(plan.estimate * 200) / 100);
+            this.plan = plan;
+        } catch (error) {
+            showResult(this, 'Research is not available', messageOf(error), 'error');
+        } finally {
+            this.isBusy = false;
+        }
+    }
+    handleLimit(event) {
+        this.spendingLimit = event.detail.value;
+    }
+    async handleResearch() {
+        this.isBusy = true;
+        try {
+            await startResearch({ accountIds: [...this.plan.accountIds], spendingLimit: Number(this.spendingLimit) });
+            this.handleClose();
+            this.dispatchEvent(new CustomEvent('show', { detail: { view: 'research' } }));
+        } catch (error) {
+            showResult(this, 'Research did not start', messageOf(error), 'error');
+        } finally {
+            this.isBusy = false;
+        }
     }
     handleOwner(event) {
         this.newOwnerId = event.detail.recordId;
