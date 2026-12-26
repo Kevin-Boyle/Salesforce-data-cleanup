@@ -9,7 +9,7 @@
         <displayFormat>AP-{000000}</displayFormat>
     </nameField>
     <deploymentStatus>Deployed</deploymentStatus>
-    <sharingModel>Private</sharingModel>
+    <sharingModel>ControlledByParent</sharingModel>
     <enableReports>true</enableReports>
     <enableSearch>false</enableSearch>
 </CustomObject>
