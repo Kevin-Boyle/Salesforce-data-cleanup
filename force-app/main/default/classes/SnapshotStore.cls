@@ -11,7 +11,7 @@ public with sharing class SnapshotStore {
         );
         insert as user file;
         log.Snapshot_Id__c = file.Id;
-        ChangeLogStore.change(log);
+        AppStore.changeLog(log);
     }
 
     public static MergeService.Snapshot read(Change_Log__c log) {

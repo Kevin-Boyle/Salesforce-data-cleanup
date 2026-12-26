@@ -1,0 +1,39 @@
+<template>
+    <div class="filters">
+        <lightning-combobox label="Period" value={days} options={dayOptions} onchange={handleDays}></lightning-combobox>
+    </div>
+    <template lwc:if={error}><p class="error" role="alert">{error}</p></template>
+    <template lwc:if={isEmpty}><p class="empty">No accounts were created or cleaned in this period.</p></template>
+    <template lwc:if={people.length}>
+        <div class="scroll">
+            <table>
+                <thead>
+                    <tr>
+                        <th scope="col">Person</th>
+                        <th scope="col" class="number">Accounts created</th>
+                        <th scope="col" class="number">Of these, D or F now</th>
+                        <th scope="col" class="number">Average score now</th>
+                        <th scope="col" class="number">Changes made with this app</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <template for:each={rows} for:item="row">
+                        <tr key={row.id}>
+                            <td>{row.name}</td>
+                            <td class="number">
+                                <template lwc:if={row.hasCreated}>
+                                    <button type="button" class="link" data-id={row.id} data-name={row.name} onclick={handlePerson}>{row.created}</button>
+                                </template>
+                                <template lwc:else>0</template>
+                            </td>
+                            <td class="number">{row.createdPoor}</td>
+                            <td class="number">{row.average}</td>
+                            <td class="number">{row.cleaned}</td>
+                        </tr>
+                    </template>
+                </tbody>
+            </table>
+        </div>
+    </template>
+    <template lwc:if={isLoading}><p role="status">Loading…</p></template>
+</template>

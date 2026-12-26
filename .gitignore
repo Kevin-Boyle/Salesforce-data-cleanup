@@ -4,3 +4,4 @@ tools/apex-check/target/
 .sfdx/
 coverage/
 *.log
+preview/dist/

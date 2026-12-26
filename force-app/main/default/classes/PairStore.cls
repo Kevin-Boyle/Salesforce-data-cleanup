@@ -61,7 +61,7 @@ public with sharing class PairStore {
             WITH USER_MODE
             LIMIT 5000
         ];
-        delete as user old;
+        AppStore.removePairs(old);
     }
 
     private static Duplicate_Pair__c toRecord(String objectType, String pairKey, Found item, Duplicate_Pair__c before) {

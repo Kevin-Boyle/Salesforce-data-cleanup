@@ -49,8 +49,8 @@ public with sharing class RestoreService {
             moveBack(snapshot, result);
             restoreRelations(details, result);
             log.Status__c = 'Restored';
-            ChangeLogStore.change(log);
-            ChangeLogStore.add(new Change_Log__c(
+            AppStore.changeLog(log);
+            AppStore.addLog(new Change_Log__c(
                 Action__c = 'Restore',
                 Status__c = result.notes.isEmpty() ? 'Completed' : 'Check',
                 Object_Type__c = request.objectName,
@@ -88,8 +88,8 @@ public with sharing class RestoreService {
         if (result.movedBack > 0) {
             result.success = true;
             log.Status__c = 'Restored';
-            ChangeLogStore.change(log);
-            ChangeLogStore.add(new Change_Log__c(
+            AppStore.changeLog(log);
+            AppStore.addLog(new Change_Log__c(
                 Action__c = 'Restore',
                 Status__c = failed == 0 ? 'Completed' : 'Check',
                 Object_Type__c = log.Object_Type__c,

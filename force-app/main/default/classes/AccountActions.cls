@@ -43,11 +43,11 @@ public with sharing class AccountActions {
             }
         }
         if (result.changed > 0) {
-            ChangeLogStore.add(new Change_Log__c(
+            AppStore.addLog(new Change_Log__c(
                 Action__c = 'Reassign',
                 Status__c = 'Completed',
                 Object_Type__c = 'Account',
-                Summary__c = ('Change the owner of ' + result.changed + ' accounts to ' + owner.Name).left(255),
+                Summary__c = ('Change the owner of ' + result.changed + ' account(s) to ' + owner.Name).left(255),
                 Details__c = JSON.serialize(oldOwners)
             ));
         }
@@ -87,8 +87,8 @@ public with sharing class AccountActions {
                 WHERE Record_A__c IN :removed OR Record_B__c IN :removed
                 WITH USER_MODE
             ];
-            delete as user pairs;
-            ChangeLogStore.add(new Change_Log__c(
+            AppStore.removePairs(pairs);
+            AppStore.addLog(new Change_Log__c(
                 Action__c = 'Delete',
                 Status__c = 'Completed',
                 Object_Type__c = 'Account',

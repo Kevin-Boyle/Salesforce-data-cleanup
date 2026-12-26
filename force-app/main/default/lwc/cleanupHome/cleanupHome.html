@@ -1,0 +1,41 @@
+<template>
+    <template lwc:if={summary}>
+        <div class="top">
+            <p>{scanText}</p>
+            <lightning-button label="Scan now" onclick={handleScan} disabled={cannotScan}></lightning-button>
+        </div>
+        <div class="tiles">
+            <template for:each={tiles} for:item="tile">
+                <button
+                    key={tile.key}
+                    type="button"
+                    class="tile"
+                    data-view={tile.view}
+                    data-object={tile.object}
+                    data-days={tile.days}
+                    onclick={handleTile}
+                >
+                    <span class="count">{tile.count}</span>
+                    <span>{tile.label}</span>
+                </button>
+            </template>
+        </div>
+        <h2 class="heading">Accounts by grade</h2>
+        <div class="grades">
+            <template for:each={grades} for:item="item">
+                <button key={item.grade} type="button" class="grade-row" data-grade={item.grade} onclick={handleGrade}>
+                    <span class={item.className}>{item.grade}</span>
+                    <span class="track"><span class="bar" style={item.barStyle}></span></span>
+                    <span class="grade-count">{item.count}</span>
+                </button>
+            </template>
+        </div>
+        <p class="note">
+            The grade is a score from 0 to 100. Company details give up to 60 points, and contacts, opportunities,
+            activity and an active owner give up to 40.
+        </p>
+    </template>
+    <template lwc:else>
+        <div class="loading"><lightning-spinner alternative-text="Loading" size="small"></lightning-spinner></div>
+    </template>
+</template>

@@ -1,0 +1,54 @@
+<template>
+    <h2 class="heading">Linked records</h2>
+    <p class="note">These move to the record that you keep. Open a list to send a record to a different place.</p>
+    <template lwc:if={isEmpty}><p>These records have no linked records.</p></template>
+    <template lwc:if={relations.length}>
+        <table class="linked">
+            <thead>
+                <tr>
+                    <th scope="col">Type</th>
+                    <template for:each={columns} for:item="column"><th key={column.id} scope="col" class="number">{column.name}</th></template>
+                    <th scope="col"><span class="slds-assistive-text">Records</span></th>
+                </tr>
+            </thead>
+            <template for:each={rows} for:item="row">
+                <tbody key={row.key}>
+                    <tr>
+                        <th scope="row" class="type">{row.label}<template lwc:if={row.problem}><span class="problem">{row.problem}</span></template></th>
+                        <template for:each={row.counts} for:item="item"><td key={item.key} class="number">{item.count}</td></template>
+                        <td>
+                            <template lwc:if={row.canOpen}>
+                                <button type="button" class="link" data-key={row.key} aria-expanded={row.isOpen} onclick={handleOpen}>{row.openLabel}</button>
+                            </template>
+                        </td>
+                    </tr>
+                    <template lwc:if={row.isOpen}>
+                        <tr>
+                            <td colspan={tableColumns} class="open">
+                                <template lwc:if={itemsAreLoading}>Loading…</template>
+                                <template lwc:if={error}>{error}</template>
+                                <template for:each={openItems} for:item="item">
+                                    <div key={item.id} class="item">
+                                        <a href={item.url} target="_blank">{item.name}</a>
+                                        <template lwc:if={row.canRedirect}>
+                                            <lightning-record-picker
+                                                label="Send to a different record"
+                                                object-api-name={objectName}
+                                                value={item.targetId}
+                                                data-key={row.key}
+                                                data-id={item.id}
+                                                onchange={handleRedirect}
+                                            ></lightning-record-picker>
+                                        </template>
+                                    </div>
+                                </template>
+                                <template lwc:if={isCapped}><p class="note">Only the first 200 records from each side are in this list. All of them move.</p></template>
+                            </td>
+                        </tr>
+                    </template>
+                </tbody>
+            </template>
+        </table>
+    </template>
+    <template lwc:if={isLoading}><p role="status">Counting linked records…</p></template>
+</template>

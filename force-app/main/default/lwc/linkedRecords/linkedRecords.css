@@ -1,0 +1,58 @@
+.heading {
+    margin-top: 1.5rem;
+    font-weight: 700;
+}
+.note {
+    margin: 0.25rem 0 0.5rem;
+    color: #514f4d;
+}
+.linked {
+    width: 100%;
+    border: 1px solid #dddbda;
+    border-collapse: collapse;
+}
+.linked th,
+.linked td {
+    padding: 0.4rem 0.75rem;
+    text-align: left;
+    border-bottom: 1px solid #ecebea;
+    overflow-wrap: anywhere;
+}
+.linked thead th {
+    background: #fafaf9;
+    font-weight: 700;
+}
+.linked .number {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+.type {
+    font-weight: 400;
+}
+.problem {
+    display: block;
+    color: #8c4b02;
+}
+.open {
+    background: #fafaf9;
+}
+.item {
+    display: grid;
+    grid-template-columns: 1fr minmax(14rem, 22rem);
+    align-items: center;
+    gap: 1rem;
+    padding: 0.35rem 0;
+}
+.link {
+    appearance: none;
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    color: #0b5cab;
+    cursor: pointer;
+}
+.link:hover,
+.link:focus-visible {
+    text-decoration: underline;
+}

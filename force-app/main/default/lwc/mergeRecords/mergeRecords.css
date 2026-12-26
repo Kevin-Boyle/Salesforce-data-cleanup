@@ -1,0 +1,124 @@
+.top {
+    margin-bottom: 1rem;
+}
+.options {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1.25rem;
+    margin-bottom: 0.75rem;
+}
+.scroll {
+    overflow-x: auto;
+    border: 1px solid #dddbda;
+    border-radius: 0.5rem;
+}
+.compare {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+    min-width: 48rem;
+}
+.compare th,
+.compare td {
+    padding: 0.5rem 0.75rem;
+    text-align: left;
+    vertical-align: top;
+    border-bottom: 1px solid #ecebea;
+    overflow-wrap: anywhere;
+    white-space: normal;
+}
+.compare thead th {
+    background: #fafaf9;
+    font-weight: 700;
+}
+.field {
+    width: 11rem;
+    font-weight: 400;
+    color: #514f4d;
+}
+.group {
+    background: #f3f3f3;
+    font-weight: 700;
+}
+.master {
+    display: block;
+    margin-top: 0.25rem;
+    font-weight: 400;
+}
+.choice {
+    display: flex;
+    gap: 0.5rem;
+    cursor: pointer;
+}
+.choice input {
+    flex: none;
+    margin-top: 0.2rem;
+}
+.cell-used {
+    background: #eef6ff;
+}
+.value {
+    white-space: pre-line;
+}
+.value-blank {
+    color: #706e6b;
+}
+.final {
+    border-left: 1px solid #dddbda;
+}
+.typed {
+    display: block;
+    font-size: 0.75rem;
+    color: #514f4d;
+}
+.link {
+    appearance: none;
+    margin: 0 0.5rem 0 0.25rem;
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    color: #0b5cab;
+    cursor: pointer;
+}
+.link:hover,
+.link:focus-visible {
+    text-decoration: underline;
+}
+.outcome {
+    padding: 0.75rem 1rem;
+    margin: 0.75rem 0;
+    border-radius: 0.25rem;
+}
+.outcome-good {
+    background: #dcf3d6;
+}
+.outcome-bad {
+    background: #feded8;
+}
+.problems {
+    list-style: disc;
+    margin: 0.25rem 0 0.75rem 1.25rem;
+}
+.confirm {
+    margin-top: 1rem;
+    padding: 1rem;
+    border: 1px solid #0176d3;
+    border-radius: 0.5rem;
+}
+.heading {
+    font-weight: 700;
+    margin-bottom: 0.5rem;
+}
+.note {
+    margin: 0.5rem 0;
+    color: #514f4d;
+}
+.actions {
+    margin-top: 1rem;
+}
+.loading {
+    position: relative;
+    min-height: 8rem;
+}

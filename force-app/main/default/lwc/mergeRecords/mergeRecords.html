@@ -1,0 +1,170 @@
+<template>
+    <div class="top">
+        <lightning-button label="Back to duplicates" onclick={handleBack}></lightning-button>
+    </div>
+    <template lwc:if={error}>
+        <p class="outcome outcome-bad" role="alert">{error}</p>
+        <lightning-button label="Load the records again" onclick={handleTryAgain}></lightning-button>
+    </template>
+    <template lwc:if={showLoading}>
+        <div class="loading"><lightning-spinner alternative-text="Loading" size="small"></lightning-spinner></div>
+    </template>
+    <template lwc:if={outcome}>
+        <p class={outcomeClass} role="status">{outcome.message}</p>
+        <template lwc:if={outcome.success}>
+            <p><a href={survivorUrl} target="_blank">Open {masterName}</a></p>
+            <p class="note">You can restore the removed records from the Change log for 15 days.</p>
+        </template>
+        <template lwc:else>
+            <lightning-button label="Load the records again" onclick={handleTryAgain}></lightning-button>
+        </template>
+    </template>
+    <template lwc:if={showCompare}>
+        <div class="options">
+            <p>Select the record to keep, then select the value to keep in each row. You can also type a different value.</p>
+            <lightning-input type="checkbox" label="Show same values" checked={showSame} onchange={handleShowSame}></lightning-input>
+            <lightning-input type="checkbox" label="Show locked values" checked={showLocked} onchange={handleShowLocked}></lightning-input>
+        </div>
+        <div class="scroll">
+            <table class="compare">
+                <thead>
+                    <tr>
+                        <th scope="col" class="field">Field</th>
+                        <template for:each={columns} for:item="column">
+                            <th key={column.id} scope="col">
+                                <a href={column.url} target="_blank">{column.name}</a>
+                                <label class="master">
+                                    <input type="radio" name="master" value={column.id} checked={column.isMaster} onchange={handleMaster} />
+                                    Keep this record
+                                </label>
+                            </th>
+                        </template>
+                        <th scope="col" class="final">Final value</th>
+                    </tr>
+                </thead>
+                <template for:each={groups} for:item="group">
+                    <tbody key={group.name}>
+                        <tr><th colspan={columnCount} scope="colgroup" class="group">{group.label}</th></tr>
+                        <template for:each={group.rows} for:item="row">
+                            <tr key={row.name}>
+                                <th scope="row" class="field">{row.label}</th>
+                                <template for:each={row.cells} for:item="cell">
+                                    <td key={cell.key} class={cell.tdClass}>
+                                        <template lwc:if={row.canEdit}>
+                                            <label class="choice">
+                                                <input
+                                                    type="radio"
+                                                    name={row.radioName}
+                                                    data-field={row.name}
+                                                    data-record={cell.recordId}
+                                                    checked={cell.isUsed}
+                                                    aria-label={cell.label}
+                                                    onchange={handleChoice}
+                                                />
+                                                <span class={cell.className}>{cell.text}</span>
+                                            </label>
+                                        </template>
+                                        <template lwc:else><span class={cell.className}>{cell.text}</span></template>
+                                    </td>
+                                </template>
+                                <td class="cell final">
+                                    <template lwc:if={row.isEditing}>
+                                        <lightning-combobox
+                                            lwc:if={row.editor.isPicklist}
+                                            label={row.label}
+                                            variant="label-hidden"
+                                            value={row.editor.value}
+                                            options={row.editor.options}
+                                            data-field={row.name}
+                                            onchange={handleTyped}
+                                        ></lightning-combobox>
+                                        <lightning-dual-listbox
+                                            lwc:if={row.editor.isMultiple}
+                                            label={row.label}
+                                            variant="label-hidden"
+                                            value={row.editor.values}
+                                            options={row.editor.options}
+                                            data-field={row.name}
+                                            onchange={handleMultiple}
+                                        ></lightning-dual-listbox>
+                                        <lightning-record-picker
+                                            lwc:if={row.editor.isLookup}
+                                            label={row.label}
+                                            variant="label-hidden"
+                                            object-api-name={row.editor.lookupObject}
+                                            value={row.editor.value}
+                                            data-field={row.name}
+                                            onchange={handleLookup}
+                                        ></lightning-record-picker>
+                                        <lightning-textarea
+                                            lwc:if={row.editor.isLong}
+                                            label={row.label}
+                                            variant="label-hidden"
+                                            value={row.editor.value}
+                                            data-field={row.name}
+                                            onchange={handleTyped}
+                                        ></lightning-textarea>
+                                        <lightning-input
+                                            lwc:if={row.editor.isText}
+                                            type={row.editor.type}
+                                            step={row.editor.step}
+                                            label={row.label}
+                                            variant="label-hidden"
+                                            value={row.editor.value}
+                                            data-field={row.name}
+                                            onchange={handleTyped}
+                                        ></lightning-input>
+                                        <button type="button" class="link" onclick={handleEditDone}>Done</button>
+                                        <button type="button" class="link" data-field={row.name} onclick={handleReset}>Reset</button>
+                                    </template>
+                                    <template lwc:else>
+                                        <span class="value">{row.resultText}</span>
+                                        <template lwc:if={row.isTyped}><span class="typed">Typed value</span></template>
+                                        <template lwc:if={row.canEdit}>
+                                            <button type="button" class="link" data-field={row.name} aria-label={row.editLabel} onclick={handleEdit}>Edit</button>
+                                        </template>
+                                    </template>
+                                </td>
+                            </tr>
+                        </template>
+                    </tbody>
+                </template>
+            </table>
+        </div>
+        <c-linked-records
+            object-name={objectName}
+            columns={columns}
+            relations={relations}
+            is-loading={relationsAreLoading}
+            redirects={redirects}
+            onredirects={handleRedirects}
+        ></c-linked-records>
+        <template lwc:if={hasProblems}>
+            <div class="outcome outcome-bad" role="alert">
+                <p>Correct these before you merge:</p>
+                <ul class="problems">
+                    <template for:each={problems} for:item="problem"><li key={problem}>{problem}</li></template>
+                </ul>
+            </div>
+        </template>
+        <template lwc:if={isConfirming}>
+            <section class="confirm" aria-label="Confirm the merge">
+                <h2 class="heading">Check this before you merge</h2>
+                <ul class="problems">
+                    <template for:each={effects} for:item="effect"><li key={effect}>{effect}</li></template>
+                </ul>
+                <p class="note">
+                    You can restore the removed records for 15 days. A restore cannot take back emails or automatic
+                    actions that your org starts because of the merge.
+                </p>
+                <lightning-button variant="brand" label="Merge now" onclick={handleMerge} disabled={isMerging}></lightning-button>
+                <lightning-button class="slds-m-left_x-small" label="Keep editing" onclick={handleCancelConfirm} disabled={isMerging}></lightning-button>
+            </section>
+        </template>
+        <template lwc:else>
+            <div class="actions">
+                <lightning-button variant="brand" label="Continue" onclick={handleContinue} disabled={cannotContinue}></lightning-button>
+            </div>
+        </template>
+    </template>
+</template>

@@ -100,7 +100,7 @@ public with sharing class MergeService {
             Removed_Ids__c = String.join(request.removeIds, ','),
             Summary__c = ('Merge ' + String.join(removedNames, ', ') + ' into ' + snapshot.records[0].name).left(255)
         );
-        ChangeLogStore.add(log);
+        AppStore.addLog(log);
         SnapshotStore.save(log, snapshot);
         return log.Id;
     }
@@ -150,7 +150,7 @@ public with sharing class MergeService {
             log.Status__c = 'Failed';
             result.message = 'Nothing was changed. ' + error.getMessage();
         }
-        ChangeLogStore.change(log);
+        AppStore.changeLog(log);
         return result;
     }
 
@@ -363,7 +363,7 @@ public with sharing class MergeService {
 
     private static void finishAppRecords(Request request) {
         List<String> ids = request.removeIds;
-        delete as user [SELECT Id FROM Account_Profile__c WHERE Account_Id__c IN :ids WITH USER_MODE];
+        AppStore.removeProfiles(ids);
         List<Duplicate_Pair__c> merged = new List<Duplicate_Pair__c>();
         List<Duplicate_Pair__c> old = new List<Duplicate_Pair__c>();
         Set<String> all = new Set<String>(ids);
@@ -384,7 +384,7 @@ public with sharing class MergeService {
             }
         }
         update as user merged;
-        delete as user old;
+        AppStore.removePairs(old);
     }
 
     /** Reads the records again. An automation in the org can change the result of a merge. */

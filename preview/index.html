@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>Data cleanup preview</title>
+        <link rel="stylesheet" href="../node_modules/@salesforce-ux/design-system/assets/styles/salesforce-lightning-design-system.min.css" />
+        <style>
+            body { background: #eef1f6; padding: 1rem; }
+            #banner { max-width: 82rem; margin: 0 auto 0.75rem; }
+            #toast { position: fixed; top: 1rem; left: 50%; transform: translateX(-50%); padding: 0.75rem 1.25rem; border-radius: 0.25rem; background: #2e844a; color: #fff; z-index: 10; }
+            #toast[data-variant='error'] { background: #ba0517; }
+            #toast[data-variant='warning'] { background: #fe9339; color: #181818; }
+        </style>
+    </head>
+    <body>
+        <p id="banner">Preview with invented data. It does not connect to Salesforce.</p>
+        <div id="app"></div>
+        <div id="toast" role="status" hidden></div>
+        <script src="dist/app.js"></script>
+    </body>
+</html>

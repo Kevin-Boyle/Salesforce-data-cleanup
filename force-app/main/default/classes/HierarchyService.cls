@@ -15,7 +15,7 @@ public with sharing class HierarchyService {
         checkNoLoop(childId, parentId);
         Account parent = [SELECT Name FROM Account WHERE Id = :parentId WITH USER_MODE];
         update as user new Account(Id = childId, ParentId = parentId);
-        ChangeLogStore.add(new Change_Log__c(
+        AppStore.addLog(new Change_Log__c(
             Action__c = 'Nest',
             Status__c = 'Completed',
             Object_Type__c = 'Account',

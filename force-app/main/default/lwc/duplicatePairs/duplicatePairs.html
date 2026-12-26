@@ -1,0 +1,87 @@
+<template>
+    <div class="filters">
+        <lightning-combobox label="Show" value={currentObject} options={objectOptions} onchange={handleObject}></lightning-combobox>
+        <lightning-combobox label="Status" value={status} options={statusOptions} onchange={handleStatus}></lightning-combobox>
+    </div>
+    <template lwc:if={error}><p class="error" role="alert">{error}</p></template>
+    <template lwc:if={isLoading}>
+        <div class="loading"><lightning-spinner alternative-text="Loading" size="small"></lightning-spinner></div>
+    </template>
+    <template lwc:if={isEmpty}><p class="empty">There are no pairs in this list.</p></template>
+    <template lwc:if={selected}>
+        <div class="layout">
+            <div class="list">
+                <template for:each={rows} for:item="row">
+                    <button key={row.id} type="button" class={row.className} data-id={row.id} aria-current={row.isCurrent} onclick={handleSelect}>
+                        <span class="names">
+                            <span>{row.first.name}</span>
+                            <span>{row.second.name}</span>
+                        </span>
+                        <span class={row.strengthClass}>{row.strength}</span>
+                    </button>
+                </template>
+                <template lwc:if={showPager}>
+                    <div class="pager">
+                        <lightning-button label="Previous" onclick={handlePrevious} disabled={isFirstPage}></lightning-button>
+                        <span>{pageLabel}</span>
+                        <lightning-button label="Next" onclick={handleNext} disabled={isLastPage}></lightning-button>
+                    </div>
+                </template>
+            </div>
+            <div class="detail">
+                <h2 class="heading">Why these can be duplicates</h2>
+                <ul class="reasons">
+                    <template for:each={selected.reasons} for:item="reason"><li key={reason}>{reason}</li></template>
+                </ul>
+                <template lwc:if={selected.isFamily}>
+                    <p class="family">These accounts look like parts of one company. A parent account can be better than a merge.</p>
+                </template>
+                <div class="sides">
+                    <template for:each={selected.sides} for:item="side">
+                        <section key={side.id} class="side">
+                            <h3 class="side-name"><a href={side.url} target="_blank">{side.name}</a></h3>
+                            <template lwc:if={side.isSuggested}>
+                                <p class="suggested">Suggested to keep. {selected.suggestedReason}.</p>
+                            </template>
+                            <dl class="facts">
+                                <template lwc:if={isAccount}>
+                                    <dt>Website</dt><dd>{side.detail}</dd>
+                                    <dt>Grade</dt><dd><span class={side.gradeClass}>{side.grade}</span></dd>
+                                    <dt>Contacts and opportunities</dt><dd>{side.linkedCount}</dd>
+                                    <dt>Parent</dt><dd>{side.parentName}</dd>
+                                </template>
+                                <template lwc:else>
+                                    <dt>Email</dt><dd>{side.detail}</dd>
+                                    <dt>Account</dt><dd>{side.parentName}</dd>
+                                </template>
+                                <dt>Owner</dt><dd>{side.owner}</dd>
+                                <dt>Created by</dt><dd>{side.creator}</dd>
+                                <dt>Created</dt><dd>{side.created}</dd>
+                            </dl>
+                            <template lwc:if={isAccount}>
+                                <template lwc:if={isOpen}>
+                                    <lightning-button
+                                        label={side.underLabel}
+                                        data-id={side.id}
+                                        onclick={handleNest}
+                                        disabled={cannotChange}
+                                    ></lightning-button>
+                                </template>
+                            </template>
+                        </section>
+                    </template>
+                </div>
+                <div class="actions">
+                    <template lwc:if={isOpen}>
+                        <lightning-button variant="brand" label="Compare and merge" onclick={handleMerge} disabled={cannotDecide}></lightning-button>
+                        <lightning-button label="Not duplicates" onclick={handleDismiss} disabled={cannotDecide}></lightning-button>
+                        <lightning-button label="Decide later" onclick={handleLater} disabled={cannotDecide}></lightning-button>
+                    </template>
+                    <template lwc:else>
+                        <lightning-button label="Review again" onclick={handleReopen} disabled={cannotDecide}></lightning-button>
+                    </template>
+                </div>
+            </div>
+        </div>
+    </template>
+</template>
