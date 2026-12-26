@@ -1,0 +1,6 @@
+node_modules/
+tools/apex-check/target/
+.sf/
+.sfdx/
+coverage/
+*.log
