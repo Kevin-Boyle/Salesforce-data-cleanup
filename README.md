@@ -73,6 +73,7 @@ If a step fails, the app reverses the steps before it. If the connection stops d
 npm run check        # types
 npm test             # rules, Salesforce connection, merge, restore, research, server, speed
 npm run test:pages   # the pages in a browser. Needs Playwright and `npm run build`
+node scripts/preview.ts <folder>   # a preview of the pages with recorded sample answers
 ```
 
 The speed test scans 13,000 accounts and 39,000 contacts from the simulated Salesforce.

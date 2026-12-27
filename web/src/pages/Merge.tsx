@@ -145,7 +145,7 @@ function Compare({ objectName, ids, fields, records, reload }: { objectName: Obj
 function movedText(model: MergeModel, relations: { counts: number[] }[], redirects: Redirect[]): string {
     const total = relations.reduce((sum, relation) => sum + relation.counts.reduce((part, count, i) => part + (model.records[i]?.id === model.masterId ? 0 : count), 0), 0);
     return redirects.length === 0
-        ? `${plural(total, 'linked record')} will move to ${masterOf(model).name}.`
+        ? `${plural(total, 'linked record')} will move to ${masterOf(model).name}`.replace(/\.?$/, ".")
         : `${plural(total - redirects.length, 'linked record')} will move to ${masterOf(model).name}, and ${redirects.length} to the records that you chose.`;
 }
 
