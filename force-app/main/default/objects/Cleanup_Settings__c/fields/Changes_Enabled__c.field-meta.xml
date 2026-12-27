@@ -1,8 +1,0 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
-    <fullName>Changes_Enabled__c</fullName>
-    <inlineHelpText>Permits merges, restores and other changes. Scans work without it.</inlineHelpText>
-    <label>Allow Changes</label>
-    <type>Checkbox</type>
-    <defaultValue>false</defaultValue>
-</CustomField>

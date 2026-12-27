@@ -1,47 +1,78 @@
 # Salesforce data cleanup
 
-A Salesforce app that finds duplicate accounts and contacts, merges them or puts one account under another, grades account data, and finds values for empty account fields on the web. It is one managed package for the AppExchange. Data stays in the customer's org, except that research sends company names, website domains and locations to the Claude API.
+An app that runs on your computer and connects to Salesforce. It does two jobs:
+
+- **Duplicates.** It finds accounts and contacts that are probably the same. You compare two or three records field by field, choose or type each value, and merge them. For accounts, you can put one under the other instead.
+- **Account quality.** It gives each account a grade, shows who creates and owns the poor accounts, makes lists that you can open in a spreadsheet, and can look up missing company data with Claude. You approve each value before the app saves it.
 
 ## Status
 
-The code compiles against the Salesforce standard library in a local checker. It has not run in a Salesforce org yet. The Apex tests for merge, restore, scans, research and setup need an org. Research has not sent a real request to Claude.
+The app is tested with sample data and a simulated Salesforce. **It has not run against a real Salesforce org, and it has not sent a real request to Claude.** [UNPROVEN.md](UNPROVEN.md) lists what a real org must confirm. Use a sandbox first.
 
-## Parts
+## Try it with sample data
 
-| Part | Where |
+You need Node.js 22.18 or later.
+
+```bash
+npm install
+npm run demo
+```
+
+The browser opens with an invented company. You can merge, restore, delete and research. Nothing leaves your computer, and the data is gone when you stop the app.
+
+## Use it with an org
+
+1. Install the [Salesforce CLI](https://developer.salesforce.com/tools/salesforcecli).
+2. Sign in: `sf org login web --alias my-org`. For a sandbox, add `--instance-url https://test.salesforce.com`.
+3. Start the app: `npm start -- --org my-org`
+4. Open Setup and choose the fields that your org uses for LinkedIn pages and second email addresses. Then select **Scan now** on Home.
+
+The app can only read until you turn on changes in Setup. This setting is separate for each org. The app has the same permissions in Salesforce as the user who signed in. To merge accounts, Salesforce requires permission to edit and delete them.
+
+Research is optional and Anthropic bills it to your account. Sign in with `ant auth login`, or set `ANTHROPIC_API_KEY` ([ant CLI](https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart)). Then turn on research in Setup. Each run has a spending limit, which is $5 unless you change it.
+
+## Where the data goes
+
+- Scan results, decisions and the change log are in `~/.salesforce-data-cleanup`, in one file for each org. Only your user account can read the folder. The change log contains full copies of merged and deleted records, because restore needs them. Delete the folder to remove this data.
+- The app keeps no Salesforce password or token. It asks the Salesforce CLI for a token each time it starts.
+- The web page is available only on this computer, and only through the address that the app prints.
+- Research sends the account name, website domain, location and your list of industries to Claude. Nothing else goes to a different service.
+
+## How it works
+
+| Part | Folder |
 | --- | --- |
-| Matching and grading rules, with no Salesforce calls | `AccountMatcher`, `ContactMatcher`, `NameRules`, `DomainRules`, `ValueRules`, `AccountGrader` |
-| Scans | `AccountProfileBatch`, then `AccountPairBatch`, then `ContactPairBatch`. `CleanupSchedule` starts them each night |
-| Merge and restore | `MergeService`, `RestoreService`, `SnapshotStore` |
-| Parent accounts, owner changes, deletion | `HierarchyService`, `AccountActions`, `LinkCheck` |
-| Research | `ResearchService` starts a run. `ResearchJob` does one request at a time. `ResearchClient` sends it, `ResearchReply` and `ResearchRules` check the answer, and `ResearchReview` saves approved values |
-| Settings | `SetupController` |
-| Pages | `force-app/main/default/lwc`. `mergeModel` holds the merge choices and has no Salesforce calls |
+| Matching, grading and merge rules. No network and no storage | `src/rules` |
+| Salesforce connection: REST for data, SOAP for merge and undelete | `src/salesforce` |
+| Scan, merge, restore, research, storage and the local web server | `src/app` |
+| Simulated Salesforce and Claude, and the sample data | `src/simulated` |
+| Pages | `web/src` |
 
-Customer records change only in user mode, so the app cannot do more than the user can. `AppStore` and `LinkCheck` use system mode. The comment at the top of each file gives the reason.
+A scan reads the accounts and contacts in groups of 500, with 10 requests at the same time. Matching then runs on your computer.
 
-## Commands
+A merge has these steps:
 
-| Command | What it does |
-| --- | --- |
-| `npm run check` | Compiles all Apex and objects locally. Needs Java and Maven |
-| `npm test` | Runs the rule tests and the page tests |
-| `npm run preview` | Builds the pages with invented data. Then open `preview/index.html` |
+1. Make sure that no record changed after you opened the page.
+2. Save a full copy of the records and their links.
+3. Move the linked records that you sent to a different record.
+4. Merge in Salesforce. The values that you chose are part of the same request.
+5. Read the surviving record and compare it with your choices.
 
-## First run in an org
+If a step fails, the app reverses the steps before it. If the connection stops during a merge, the app looks in Salesforce to find out if the merge happened. You can restore a merge from the change log while the records are in the Salesforce Recycle Bin.
 
-1. Deploy `force-app`.
-2. Give yourself the Data Cleanup Administrator permission set.
-3. Run all Apex tests.
-4. Open Data Cleanup and select Scan now. A scan does not change accounts or contacts.
-5. To permit merges, open the Setup page of the app and turn on changes.
-6. To use research, follow the steps on the Setup page to enter a Claude API key, then turn on research.
+## Limits
 
-## How research checks a value
+- A merge can include up to 9,000 linked records.
+- One delete can include up to 50 accounts. The app deletes only accounts with no linked records.
+- One owner change can include up to 200 accounts. One research run can include up to 50.
+- Person accounts are not included.
 
-1. Research reads only fields that have no usable value. If the website is missing, the app first uses the email domains of the contacts.
-2. The first request opens the company website. A second request does one web search for the fields that are still empty.
-3. The app keeps a value only if Claude opened or found the source page in that request. If the app has the page text, the quote must be in it.
-4. A person approves each value. The save stops if the field changed after the page opened. The change log can put the old values back.
+## Tests
 
-The prices for the cost calculation are constants in `ResearchReply`. Change them if Anthropic changes its prices.
+```bash
+npm run check        # types
+npm test             # rules, Salesforce connection, merge, restore, research, server, speed
+npm run test:pages   # the pages in a browser. Needs Playwright and `npm run build`
+```
+
+The speed test scans 13,000 accounts and 39,000 contacts from the simulated Salesforce.
