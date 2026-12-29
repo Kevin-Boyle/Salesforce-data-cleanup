@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { DatabaseSync } from 'node:sqlite';
@@ -58,6 +58,16 @@ test('the address with the key gives a cookie, and other addresses are refused',
     assert.equal((await send('/', { cookie: good().cookie })).text, 'the page');
     assert.equal((await send('/')).status, 403);
     assert.equal((await send('/?key=wrong')).status, 403);
+});
+
+test('the address that the browser gets works one time', async () => {
+    const { pathname, search } = new URL(server.addressForBrowser());
+    assert.equal(search.includes(key), false);
+    const first = await send(pathname + search);
+    assert.equal(first.status, 303);
+    assert.equal(String(first.headers['set-cookie']).startsWith(good().cookie), true);
+    assert.equal((await send(pathname + search)).status, 403);
+    assert.equal((await send(`/?key=${key}`)).status, 303, 'The address in the terminal must continue to work');
 });
 
 test('refuses requests from other websites', async () => {
@@ -125,6 +135,46 @@ for (const version of [1, 2]) test(`the data file of version ${version} gets the
     if (process.platform !== 'win32') {
         assert.equal(statSync(`${file}.version-${version}`).mode & 0o777, 0o600);
     }
+});
+
+test('removed copies of records are not in any file', () => {
+    const data = join(folder, 'erased');
+    const file = join(data, 'org.sqlite');
+    const store = new Store(file);
+    const contents = () => readdirSync(data).map((name) => readFileSync(join(data, name), 'latin1')).join('');
+    const add = () => store.addLog('Merge', 'Completed', 'Account', null, 'Merge A into B', 'Robin', { notes: [], sources: { text: 'private-value' } });
+    const copy = `${file}.version-1`;
+
+    add();
+    assert.equal(contents().includes('private-value'), true);
+    writeFileSync(copy, 'private-value');
+    store.endOldRestores();
+    assert.equal(existsSync(copy), true, 'A new copy must stay');
+    const old = new Date(Date.now() - 16 * 86_400_000);
+    utimesSync(copy, old, old);
+    store.run('UPDATE log SET at = ?', old.toISOString());
+    assert.equal(store.endOldRestores(), 1);
+    assert.equal(contents().includes('private-value'), false);
+
+    add();
+    writeFileSync(copy, 'private-value');
+    writeFileSync(join(data, 'other.sqlite.version-1'), 'a different org');
+    assert.equal(store.clearLog(), 2);
+    assert.equal(contents().includes('private-value'), false);
+    assert.equal(existsSync(join(data, 'other.sqlite.version-1')), true);
+    store.close();
+});
+
+test('the data files are private in a folder that other users can read', { skip: process.platform === 'win32' }, () => {
+    const data = join(folder, 'shared');
+    mkdirSync(data);
+    chmodSync(data, 0o755);
+    const store = new Store(join(data, 'org.sqlite'));
+    store.saveSettings(store.settings());
+    const names = readdirSync(data);
+    assert.equal(names.length, 3);
+    names.forEach((name) => assert.equal(statSync(join(data, name)).mode & 0o777, 0o600, name));
+    store.close();
 });
 
 test('refuses the data file of a newer version, and does not change it', () => {

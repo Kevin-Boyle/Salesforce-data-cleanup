@@ -2,8 +2,8 @@
  * Keeps the scan results, the decisions, the settings and the change log in one SQLite file for
  * each Salesforce org. The file stays on this computer.
  */
-import { chmodSync, mkdirSync, rmSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { chmodSync, closeSync, mkdirSync, openSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
 import { DatabaseSync, type SQLInputValue, type StatementSync } from 'node:sqlite';
 import type { LogAction, LogStatus, MergeRequest, ObjectName, RecordData, Settings } from './types.ts';
 
@@ -123,6 +123,12 @@ export const DEFAULT_SETTINGS: Settings = {
     researchLimit: 5
 };
 
+/** Makes an empty file that only this user can read, if there is no file. SQLite then keeps these permissions. */
+function makePrivate(file: string): void {
+    closeSync(openSync(file, 'a', 0o600));
+    chmodSync(file, 0o600);
+}
+
 export class Store {
     readonly file: string;
     private keyChanges = 0;
@@ -134,11 +140,9 @@ export class Store {
         this.file = file;
         if (file !== ':memory:') {
             mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
+            makePrivate(file);
         }
         this.database = new DatabaseSync(file);
-        if (file !== ':memory:') {
-            chmodSync(file, 0o600);
-        }
         // With this setting, SQLite writes zeros over data that the app removes.
         this.database.exec('PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 3000; PRAGMA secure_delete = ON;');
         this.upgrade();
@@ -163,8 +167,8 @@ export class Store {
             // If an upgrade step has a mistake, the user still has the data in this copy.
             const copy = `${this.file}.version-${version}`;
             rmSync(copy, { force: true });
+            makePrivate(copy);
             this.database.prepare('VACUUM INTO ?').run(copy);
-            chmodSync(copy, 0o600);
         }
         for (let step = version; step < UPGRADES.length; step++) {
             this.together(() => this.database.exec(`${UPGRADES[step]} PRAGMA user_version = ${step + 1};`));
@@ -253,6 +257,7 @@ export class Store {
      * @returns the number of log entries that changed
      */
     endOldRestores(now = Date.now()): number {
+        this.removeCopies(now - RESTORE_DAYS * DAY);
         const oldest = new Date(now - RESTORE_DAYS * DAY).toISOString();
         const rows = this.all("SELECT id, action, details FROM log WHERE restore_ended = 0 AND action IN ('Merge', 'Delete') AND at < ?", oldest);
         if (rows.length === 0) {
@@ -267,7 +272,46 @@ export class Store {
                 this.run('UPDATE log SET details = ?, restore_ended = 1 WHERE id = ?', JSON.stringify({ notes: [...notes, note] }), id);
             }
         });
+        this.eraseRemoved();
         return rows.length;
+    }
+
+    /**
+     * Removes the copies from before an upgrade. They have the full change log of that time.
+     * @param before removes only the copies that are older than this time
+     */
+    private removeCopies(before: number): void {
+        if (this.file === ':memory:') {
+            return;
+        }
+        const folder = dirname(this.file);
+        const start = `${basename(this.file)}.version-`;
+        for (const name of readdirSync(folder)) {
+            const copy = join(folder, name);
+            if (name.startsWith(start) && /^[0-9]+$/.test(name.slice(start.length)) && statSync(copy).mtimeMs < before) {
+                rmSync(copy, { force: true });
+            }
+        }
+    }
+
+    /** Removes the old data also from the second file of SQLite, which keeps it until the file is full. */
+    private eraseRemoved(): void {
+        this.database.exec('PRAGMA wal_checkpoint(TRUNCATE);');
+    }
+
+    /**
+     * Removes all entries of the change log except a change in progress, and all copies of these entries.
+     * @returns the number of entries that it removed
+     */
+    clearLog(): number {
+        const removed = this.together(() => {
+            const { total } = this.one("SELECT COUNT(*) AS total FROM log WHERE status <> 'Started'")!;
+            this.run("DELETE FROM log WHERE status <> 'Started'");
+            return total as number;
+        });
+        this.removeCopies(Infinity);
+        this.eraseRemoved();
+        return removed;
     }
 
     /** Removes records that are not in Salesforce now, and the open work for them. */

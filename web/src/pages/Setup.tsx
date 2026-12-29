@@ -71,8 +71,11 @@ function SetupForm({ setup }: { setup: SetupData }) {
                 <p className="quiet">
                     {org.isDemo
                         ? 'The sample data uses fixed answers. It does not contact Claude, and it costs nothing.'
-                        : 'The app uses the Claude key of this computer and does not save it. Sign in with "ant auth login" in the terminal, or set ANTHROPIC_API_KEY before you start the app. Each request has a cost.'}
+                        : 'Each request has a cost. The app reads the Claude key when it needs it, and does not put it in its data file.'}
                 </p>
+                {!org.isDemo && (setup.saveKeyCommand
+                    ? <p className="quiet">To save a key in the secure storage of this computer, run this command in the terminal. It asks for the key: <code>{setup.saveKeyCommand}</code></p>
+                    : <p className="quiet">Sign in with "ant auth login" in the terminal, or set ANTHROPIC_API_KEY before you start the app.</p>)}
                 <label className="field">Highest spending limit for one run, in USD
                     <input type="number" min={0.1} max={1000} step="any" required value={settings.researchLimit || ''} onChange={(event) => change({ researchLimit: Number(event.target.value) })} />
                 </label>
