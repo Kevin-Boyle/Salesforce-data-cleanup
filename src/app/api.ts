@@ -72,19 +72,6 @@ function exportLog(app: App): string {
     return makeCsv([header, ...lines]);
 }
 
-/**
- * Removes all entries of the change log, and the copies of records in them. After this, the app
- * cannot put these changes back. A change that is in progress stays.
- * @returns the number of entries that the app removed
- */
-function clearLog(app: App): number {
-    return app.store.together(() => {
-        const { total } = app.store.one("SELECT COUNT(*) AS total FROM log WHERE status <> 'Started'")!;
-        app.store.run("DELETE FROM log WHERE status <> 'Started'");
-        return total as number;
-    });
-}
-
 export function createApi(app: App, runner: ResearchRunner, makeClaude: () => Anthropic) {
     return {
         summary: async () => summary(app),
@@ -118,7 +105,8 @@ export function createApi(app: App, runner: ResearchRunner, makeClaude: () => An
         applyFormat: (change: FormatChange) => applyFormat(app, change),
         listLog: async (page: number) => listLog(app, page),
         exportLog: async () => exportLog(app),
-        clearLog: async () => clearLog(app),
+        // After this, the app cannot put the changes back.
+        clearLog: async () => app.store.clearLog(),
         restore: (logId: number) => restoreChange(app, logId),
         planResearch: (ids: string[], withParent = false) => planResearch(app, ids, withParent),
         startResearch: (ids: string[], limit: number, withParent = false) => runner.start(ids, limit, withParent),

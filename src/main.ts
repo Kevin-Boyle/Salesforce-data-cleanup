@@ -110,7 +110,7 @@ async function main(): Promise<void> {
     }
     console.log(`Org: ${user.organizationName}${options.demo ? ' (sample data)' : ''}\nUser: ${user.userFullName}\n\nOpen this address in your browser:\n${url}\n\nTo stop the app, press Ctrl+C.`);
     if (!options['no-open']) {
-        openBrowser(url);
+        openBrowser(server.addressForBrowser());
     }
 }
 

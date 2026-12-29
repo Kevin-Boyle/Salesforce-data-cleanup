@@ -1,6 +1,7 @@
 import { UserError } from '../salesforce/errors.ts';
 import type { FieldDescribe } from '../salesforce/types.ts';
 import type { App } from './app.ts';
+import { saveKeyCommand } from './key.ts';
 import type { Choice, Settings, Setup } from './types.ts';
 
 const TEXT_TYPES = ['string', 'url', 'textarea'];
@@ -31,7 +32,8 @@ export async function readSetup(app: App): Promise<Setup> {
         accountTextFields,
         contactTextFields,
         contactEmailFields,
-        dataFile: app.store.file
+        dataFile: app.store.file,
+        saveKeyCommand: saveKeyCommand()
     };
 }
 

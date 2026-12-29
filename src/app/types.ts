@@ -320,6 +320,8 @@ export interface Setup {
     contactTextFields: Choice[];
     contactEmailFields: Choice[];
     dataFile: string;
+    /** The terminal command that saves the Claude key in the secure storage of this computer, or null if there is none. */
+    saveKeyCommand: string | null;
 }
 
 export interface ResearchPlan {
