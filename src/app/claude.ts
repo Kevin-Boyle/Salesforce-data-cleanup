@@ -8,6 +8,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { hasQuote, pageKey } from '../rules/research.ts';
 import { isBlank } from '../rules/text.ts';
 import { hasValue } from '../rules/values.ts';
+import { readSavedKey, saveKeyCommand } from './key.ts';
 
 export const MODEL = 'claude-haiku-5-5';
 
@@ -74,7 +75,12 @@ export class ClaudeStopError extends Error {}
 
 /** @param baseURL a different address, for the simulation only */
 export function makeClaude(baseURL?: string): Anthropic {
-    return new Anthropic({ maxRetries: 0, timeout: TIMEOUT, ...(baseURL ? { baseURL, apiKey: 'simulated' } : {}) });
+    if (baseURL) {
+        return new Anthropic({ maxRetries: 0, timeout: TIMEOUT, baseURL, apiKey: 'simulated' });
+    }
+    const apiKey = readSavedKey();
+    // Without a saved key, the SDK uses the environment or the sign-in of the ant CLI.
+    return new Anthropic({ maxRetries: 0, timeout: TIMEOUT, ...(apiKey === null ? {} : { apiKey }) });
 }
 
 /** Asks for the model details. This checks the key and costs nothing. Returns null if the key works. */
@@ -113,9 +119,16 @@ export async function ask(client: Anthropic, step: ResearchStep, subject: Subjec
     }
 }
 
+function keyHelp(): string {
+    const command = saveKeyCommand();
+    return command === null
+        ? 'Sign in with "ant auth login", or set ANTHROPIC_API_KEY.'
+        : `To save a key in the secure storage of this computer, run: ${command} (or sign in with "ant auth login").`;
+}
+
 function explain(error: unknown): string {
     if (error instanceof Anthropic.AuthenticationError || error instanceof Anthropic.PermissionDeniedError) {
-        return 'Claude refused the key. Sign in again with "ant auth login", or set ANTHROPIC_API_KEY to a key that works.';
+        return `Claude refused the key. ${keyHelp()}`;
     }
     if (error instanceof Anthropic.APIConnectionError) {
         return `The app could not reach Claude. ${error.message}`;
@@ -123,7 +136,7 @@ function explain(error: unknown): string {
     if (error instanceof Anthropic.APIError) {
         return `Claude returned an error: ${error.message}`;
     }
-    return `There is no key for Claude. Sign in with "ant auth login", or set ANTHROPIC_API_KEY. ${error instanceof Error ? error.message : ''}`.trim();
+    return `There is no key for Claude. ${keyHelp()} ${error instanceof Error ? error.message : ''}`.trim();
 }
 
 export function requestFor(step: ResearchStep, subject: Subject): Anthropic.MessageCreateParamsNonStreaming {

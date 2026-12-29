@@ -32,6 +32,8 @@ export class AppServer {
     private readonly api: Api;
     private readonly folder: string;
     private readonly key = randomBytes(32).toString('base64url');
+    /** The key of the address that the app gives to the browser. It is null after its first use. */
+    private browserKey: string | null = null;
     private server: Server | null = null;
     private port = 0;
 
@@ -52,6 +54,24 @@ export class AppServer {
         return `http://127.0.0.1:${this.port}/?key=${this.key}`;
     }
 
+    /**
+     * Returns an address that works one time. While the browser starts, other users of this computer can see
+     * its address in the list of processes. The address from start() must not be in that list.
+     */
+    addressForBrowser(): string {
+        this.browserKey = randomBytes(32).toString('base64url');
+        return `http://127.0.0.1:${this.port}/?key=${this.browserKey}`;
+    }
+
+    /** Returns true for the key of this start, and one time for the key that the browser got. */
+    private isKey(key: string): boolean {
+        if (this.browserKey !== null && isSame(key, this.browserKey)) {
+            this.browserKey = null;
+            return true;
+        }
+        return isSame(key, this.key);
+    }
+
     stop(): void {
         this.server?.closeAllConnections();
         this.server?.close();
@@ -69,7 +89,7 @@ export class AppServer {
             // The port is in the name, because browsers share cookies between ports.
             const cookieName = `cleanup_${this.port}`;
             const key = url.searchParams.get('key');
-            if (key !== null && isSame(key, this.key)) {
+            if (key !== null && this.isKey(key)) {
                 send(303, 'text/plain', '', { Location: '/', 'Set-Cookie': `${cookieName}=${this.key}; HttpOnly; SameSite=Strict; Path=/` });
                 return;
             }
