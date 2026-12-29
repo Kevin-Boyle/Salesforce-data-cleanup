@@ -87,13 +87,23 @@ To get a report without the pages, run `npm run report -- --org my-org`. It scan
 
 The app can only read until you turn on changes in Setup. This setting is separate for each org. The app has the same permissions in Salesforce as the user who signed in. To merge accounts, Salesforce requires permission to edit and delete them.
 
-Research is optional and Anthropic bills it to your account. Sign in with `ant auth login`, or set `ANTHROPIC_API_KEY` ([ant CLI](https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart)). Then turn on research in Setup. Each run has a spending limit, which is $5 unless you change it. For each run, you can also ask for the parent company. The app saves a parent only if it is an account in your org.
+Research is optional and Anthropic bills it to your account. The app needs a Claude key, which you can give it in one of these ways:
+
+- On a Mac, save the key in the Keychain: `security add-generic-password -U -s salesforce-data-cleanup -a anthropic -w`
+- On Linux, save the key in the Secret Service: `secret-tool store --label="Salesforce data cleanup" service salesforce-data-cleanup account anthropic`
+- On any system, sign in with `ant auth login` ([ant CLI](https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart)), or set `ANTHROPIC_API_KEY`.
+
+The first two commands ask for the key. They have not been tested on a real Mac or Linux desktop. The app uses `ANTHROPIC_API_KEY` first, then the saved key, then the `ant` sign-in.
+
+Then turn on research in Setup. Each run has a spending limit, which is $5 unless you change it. For each run, you can also ask for the parent company. The app saves a parent only if it is an account in your org.
 
 ## Where the data goes
 
-- Scan results, decisions and the change log are in `~/.salesforce-data-cleanup`, in one file for each org. Only your user account can read the folder. The change log contains full copies of merged records, because restore needs them. The app removes these copies after 15 days, when Salesforce cannot restore the records. On the Change log page, you can save the list of changes as a file and clear the log. Delete the folder to remove all data.
+- Scan results, decisions and the change log are in `~/.salesforce-data-cleanup`, in one file for each org. The app makes this folder and its data files readable only by your user account. If you use `--data` with a folder that already exists, the app does not change the permissions of the folder, but the data files are still readable only by you. The change log contains full copies of merged records, because restore needs them. The app removes these copies after 15 days, when Salesforce cannot restore the records. On the Change log page, you can save the list of changes as a file and clear the log. Delete the folder to remove all data.
 - To check new records, the app keeps the names, emails, phone numbers and websites of the last scan in the same file. Report files contain names from Salesforce, and only your user account can read them. The app does not delete old reports.
-- When a new version of the app changes the data file, it first saves a copy of the old file in the same folder. The name of the copy ends with `.version-` and a number.
+- When a new version of the app changes the data file, it first saves a copy of the old file in the same folder. The name of the copy ends with `.version-` and a number. The app removes these copies after 15 days, and when you clear the change log.
+- The app does not encrypt the data files. If your computer is lost, disk encryption such as FileVault or BitLocker protects them, so turn it on.
+- The app does not put the Claude key in its data files.
 - The app keeps no Salesforce password or token. It asks the Salesforce CLI for a token each time it starts.
 - The web page is available only on this computer, and only through the address that the app prints.
 - Research sends the account name, website domain, location and your list of industries to Claude. The check of a file does not send the file anywhere. Nothing else goes to a different service.
