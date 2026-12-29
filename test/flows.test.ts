@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, test } from 'node:test';
+import { createApi } from '../src/app/api.ts';
 import { deleteAccounts, exportAccounts, listAccounts, listPeople, nestAccount, reassignAccounts } from '../src/app/accounts.ts';
 import { closeUnfinished, mergeRecords } from '../src/app/merge.ts';
 import { decidePair, findRecords, listPairs } from '../src/app/pairs.ts';
@@ -232,6 +233,21 @@ test('change log: removes the saved copies of the records when the restore perio
     assert.equal(lastLog().summary.startsWith('Merge Northwind Turbines'), true);
     await assert.rejects(restoreChange(world.app, id), /cannot be restored/);
     assert.equal(world.app.store.endOldRestores(Date.now() + 16 * DAY), 0);
+});
+
+test('change log: makes a file of all entries, and clears all entries except a change in progress', async () => {
+    const api = createApi(world.app, undefined as never, undefined as never);
+    await mergeRecords(world.app, await windRequest());
+    world.app.store.addLog('Merge', 'Started', 'Account', null, '=Merge A into B', 'Robin', { notes: [] });
+    const lines = (await api.exportLog()).trimEnd().split('\r\n');
+    assert.equal(lines[0], '\uFEFFTime,Action,Result,Object,Record ID,Change,Notes,Person');
+    assert.equal(lines.length, 3);
+    assert.match(lines[1]!, /Merge,Completed,Account,001\w+,"Merge Northwind Turbines into Northwind Turbines, Inc\."/);
+    assert.equal(lines[2]!.includes("'=Merge A into B"), true);
+    assert.equal(lines.join('').includes('northwindturbines.example'), false, 'The file must not have copies of records');
+    assert.equal(await api.clearLog(), 1);
+    assert.deepEqual(world.app.store.all('SELECT status FROM log').map((row) => row.status), ['Started']);
+    assert.equal(await api.clearLog(), 0);
 });
 
 test('nest: puts an account under a different account, but not in a circle', async () => {

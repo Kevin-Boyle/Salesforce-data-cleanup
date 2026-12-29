@@ -60,6 +60,7 @@ legend { font-weight: 600; margin-bottom: 4px; }
 .field .link { margin: 0; }
 .buttons { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; margin-top: 16px; }
 .setup .buttons, .outcome .buttons { justify-content: flex-start; }
+.heading .buttons { margin-top: 0; }
 .setup { max-width: 640px; }
 .tabs { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: var(--panel); }
 .tabs button { border: 0; border-radius: 0; padding: 6px 13px; }

@@ -131,6 +131,13 @@ try {
     await page.getByRole('dialog').getByRole('button', { name: 'Put back' }).click();
     await see('The change is put back.');
     await picture('10-log');
+    await button('Save and clear the log').click();
+    await picture('10-log-clear');
+    const saved = page.waitForEvent('download');
+    await page.getByRole('dialog').getByRole('button', { name: 'Save and clear' }).click();
+    assert.match((await saved).suggestedFilename(), /^change-log-.*\.csv$/);
+    await see(/removed 6 entries from the change log/);
+    await see('There are no changes yet.');
 
     // Approve exact pairs together. The pair with two different numbers of employees starts without a check mark.
     await open('Duplicates');
