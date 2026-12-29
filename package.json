@@ -1,7 +1,7 @@
 {
   "name": "salesforce-data-cleanup",
   "version": "0.2.0",
-  "description": "Finds and merges duplicate accounts and contacts, and grades account data, in Salesforce. It runs on your computer.",
+  "description": "Finds and merges duplicate accounts, contacts and leads in Salesforce, and shows which accounts need better data. It runs on your computer.",
   "type": "module",
   "private": true,
   "license": "UNLICENSED",

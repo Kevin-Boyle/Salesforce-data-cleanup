@@ -1,27 +1,75 @@
 # Salesforce data cleanup
 
-An app that runs on your computer and connects to Salesforce. It does two jobs:
+Find and merge duplicate records, see which accounts are missing basic information, and fix them, so that the teams who manage and grow your customers can rely on what Salesforce says.
 
-- **Duplicates.** It finds accounts, contacts and leads that are probably the same. You compare two or three records field by field, choose or type each value, and merge them. For accounts, you can put one under the other instead. It also shows leads that are contacts already, or that belong to an account.
-- **Account quality.** It gives each account a grade, shows who creates and owns the poor accounts, makes lists that you can open in a spreadsheet, and can look up missing company data with Claude. You approve each value before the app saves it.
+It is an app that runs on your own computer and connects to your Salesforce org. It is built for post-sale and go-to-market teams, and for the operations people who support them.
 
-These parts help with many records, and with new records:
+![The home page: a to-do list of duplicate accounts, contacts and leads, and the number of accounts with each grade](docs/images/home.png)
 
-- **Exact matches.** Pairs with the same name and the same website domain (accounts), or the same name, email and company (contacts and leads), are in one list. You see what each merge adds and what goes away, and approve them together. A pair is not in this list if one of its records is also in a different open pair.
-- **Check new records.** Type a company or a person, or open a CSV file, before you add the records to Salesforce. The app compares them with the last scan, and can save a file that has only the new rows.
-- **People and sources.** Shows groups of accounts that came together, usually from an import, and the grades and likely copies for each user, import and value of Account Source.
-- **Formats.** Finds different spellings of one country, state, phone number or industry, and changes them to the spelling that you select. You can put each change back.
-- **Report.** One command scans the org and writes a report file, so a scheduler can do it.
+> **Status: tested only with sample data and a simulated Salesforce.** It has not run against a real Salesforce org, and its research feature has not sent a real request to Claude. Use a sandbox first. [UNPROVEN.md](UNPROVEN.md) lists what a real org must confirm.
 
-## Status
+## Why this exists
 
-The app is tested with sample data and a simulated Salesforce. **It has not run against a real Salesforce org, and it has not sent a real request to Claude.** [UNPROVEN.md](UNPROVEN.md) lists what a real org must confirm. Use a sandbox first.
+After a sale, the account record is where a team looks to see who the customer is, who they know there, what is open and who is responsible. Renewals, expansion plans, territories and handoffs all start from it. When the record is wrong, the work built on it is wrong too:
+
+- **One customer is split across several accounts.** The contacts are on one, the open opportunity is on another, and nobody sees the whole relationship. Two people can contact the same customer without knowing it.
+- **Parent companies and subsidiaries are not connected.** A team cannot see that it already sells to another part of the same company, so it can miss a natural place to expand.
+- **Accounts have no website, industry, size or usable contact.** They cannot be segmented or assigned sensibly, and someone has to research each one before they can act on it.
+- **The owner has left.** The account still has a name in the owner field, but nobody is looking after it.
+- **The same problems come back.** Imports and manual entry keep adding poor records, and nobody can see where they come from.
+
+Fixing this by hand is slow, and a careless merge can discard information that a team needs. This app does the searching and sorting, shows the evidence for each suggestion, and leaves the decision to a person. It keeps a copy of the records before each merge, so that you can reverse a mistake.
+
+## What each team gets
+
+| Team | What the app helps them do |
+| --- | --- |
+| **Customer success and account management** | See a customer's contacts, opportunities and other linked records on one account. Find accounts with no contact email or no recent activity. |
+| **Account executives and expansion teams** | Put subsidiaries under their parent company. See when a new lead belongs to an account you already have. |
+| **Sales development** | Start from a list of accounts that shows what is missing from each one, and fill the gaps before outreach. |
+| **Revenue and sales operations** | Work through duplicates in order, see which people and imports create poor accounts, check a file before it is imported, and schedule a report. |
+
+## What it does
+
+### Find and merge duplicates
+
+The app finds accounts, contacts and leads that are probably the same, and gives the reasons: the same website domain, very similar names, a shared phone number and so on. You compare two or three records field by field, choose which value to keep or type a new one, and see how many linked records will move.
+
+![Two versions of one account side by side, with a third column that shows the record after the merge](docs/images/merge.png)
+
+Two similar accounts are not always duplicates. You can also put one under the other as parent and subsidiary, or mark the pair as separate. When the name and website domain match exactly, or the name, email and company for people, you can review and approve the merges together.
+
+You can restore a merge from the change log while the removed record is in the Salesforce Recycle Bin, usually for 15 days.
+
+### See which accounts need work
+
+Each account gets a grade from A to F. The grade depends on whether the account has a website, industry, employee count, location, description, LinkedIn page and type, an active owner, a contact with an email, and recent activity or an open opportunity. Next to the grade, the app lists what is missing. An account without a valid company website cannot get a grade above D.
+
+You can filter the list, save it for a spreadsheet, change the owner of many accounts at once, and delete accounts that have no linked records.
+
+### Fill in missing company information
+
+Research is optional. Claude looks for the empty fields on the company's website and in a web search, and can look for the parent company. Each value comes with its source and a quote from it, and nothing is saved until you approve it. Every run has a spending limit.
+
+### Stop bad data at its source
+
+People and sources shows how many accounts came from each person, import and value of the Account Source field, how good those accounts are, and how many are likely copies. You can then fix the import or talk to the person, instead of cleaning up the same records again.
+
+![Accounts created and owned by each person, with the share that have a grade of D or F](docs/images/people.png)
+
+Before you add new records, you can type a company or person, or open a CSV file, and compare it with the last scan. The app can save a file that has only the new rows.
+
+### Keep it consistent
+
+Formats finds different spellings of one country, state, phone number or industry, such as "USA" and "United States", and changes them to the one you choose. A separate command scans the org and writes a report, so you can run it on a schedule and see what is new.
 
 ## Try it with sample data
 
-You need Node.js 22.18 or later.
+You need [Node.js](https://nodejs.org) 22.18 or later. You do not need a Salesforce account.
 
 ```bash
+git clone https://github.com/Kevin-Boyle/Salesforce-data-cleanup.git
+cd Salesforce-data-cleanup
 npm install
 npm run demo
 ```
