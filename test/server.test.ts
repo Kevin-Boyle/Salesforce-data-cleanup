@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
+import { DatabaseSync } from 'node:sqlite';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import type { Api } from '../src/app/api.ts';
@@ -94,4 +95,42 @@ test('the data file is private, and it keeps the data', () => {
     const again = new Store(file);
     assert.equal(again.settings().activeDays, 30);
     again.close();
+});
+
+test('the data file of an older version gets the new tables and keeps its data', () => {
+    const file = join(folder, 'data', 'old.sqlite');
+    const first = new Store(file);
+    first.saveSettings({ ...first.settings(), activeDays: 45 });
+    first.addLog('Merge', 'Completed', 'Account', null, 'Merge A into B', 'Robin', { notes: [] });
+    first.close();
+    // Make the file the same as a file of version 1.
+    const old = new DatabaseSync(file);
+    old.exec('ALTER TABLE log DROP COLUMN restore_ended; PRAGMA user_version = 1;');
+    old.close();
+
+    const store = new Store(file);
+    assert.equal(store.settings().activeDays, 45);
+    const entry = store.one('SELECT summary, restore_ended FROM log')!;
+    assert.deepEqual([entry.summary, entry.restore_ended], ['Merge A into B', 0]);
+    store.close();
+    // The copy has the data from before the upgrade.
+    assert.equal(existsSync(`${file}.version-1`), true);
+    const copy = new DatabaseSync(`${file}.version-1`);
+    assert.equal(copy.prepare('PRAGMA user_version').get()!.user_version, 1);
+    copy.close();
+    if (process.platform !== 'win32') {
+        assert.equal(statSync(`${file}.version-1`).mode & 0o777, 0o600);
+    }
+});
+
+test('refuses the data file of a newer version, and does not change it', () => {
+    const file = join(folder, 'data', 'new.sqlite');
+    new Store(file).close();
+    const newer = new DatabaseSync(file);
+    newer.exec('PRAGMA user_version = 99;');
+    newer.close();
+    assert.throws(() => new Store(file), /newer version of this app/);
+    const after = new DatabaseSync(file);
+    assert.equal(after.prepare('PRAGMA user_version').get()!.user_version, 99);
+    after.close();
 });

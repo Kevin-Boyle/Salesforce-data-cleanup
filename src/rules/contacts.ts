@@ -27,6 +27,11 @@ export interface ContactKeys {
     firstName: string;
     lastName: string;
     accountId: string | null;
+    /**
+     * The same value for the contacts of all accounts that are possible duplicates of each other.
+     * It is the account ID if the account has no possible duplicate.
+     */
+    accountGroup: string | null;
     title: string | null;
     phone: string | null;
     linkedIn: string | null;
@@ -37,6 +42,7 @@ export interface ContactText {
     firstName: string | null;
     lastName: string | null;
     accountId: string | null;
+    accountGroup?: string | null;
     title?: string | null;
     phone?: string | null;
     linkedIn?: string | null;
@@ -50,6 +56,7 @@ export function contactKeys(source: ContactText): ContactKeys {
         firstName: nameKey(source.firstName),
         lastName: nameKey(source.lastName),
         accountId: source.accountId,
+        accountGroup: source.accountGroup ?? source.accountId,
         title: source.title?.trim().toLowerCase() || null,
         phone: phoneKey(source.phone),
         linkedIn: profile?.[1] ?? null,
@@ -65,14 +72,24 @@ export function compareContacts(a: ContactKeys, b: ContactKeys): Match {
         match.add(90, 'Same LinkedIn profile');
     }
     const level = nameLevel(a, b);
-    if (level > 0 && a.accountId !== null && a.accountId === b.accountId) {
-        match.add(level === 2 ? 50 : 40, level === 2 ? 'Same name on the same account' : 'Similar names on the same account');
-        if (a.phone !== null && a.phone === b.phone) {
+    const isSameAccount = a.accountId !== null && a.accountId === b.accountId;
+    const isSameGroup = a.accountGroup !== null && a.accountGroup === b.accountGroup;
+    const hasSamePhone = a.phone !== null && a.phone === b.phone;
+    if (level > 0 && (isSameAccount || isSameGroup)) {
+        if (isSameAccount) {
+            match.add(level === 2 ? 50 : 40, level === 2 ? 'Same name on the same account' : 'Similar names on the same account');
+        } else {
+            // The accounts are only possible duplicates, so this evidence has fewer points than the same account.
+            match.add(level === 2 ? 40 : 30, level === 2 ? 'Same name on two accounts that are possible duplicates' : 'Similar names on two accounts that are possible duplicates');
+        }
+        if (hasSamePhone) {
             match.add(25, 'Same phone number');
         }
         if (hasValue(a.title) && a.title === b.title) {
             match.add(20, 'Same job title');
         }
+    } else if (level > 0 && hasSamePhone) {
+        match.add(level === 2 ? 60 : 45, level === 2 ? 'Same name and phone number on different accounts' : 'Similar names and the same phone number on different accounts');
     }
     return match.finish();
 }

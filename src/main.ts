@@ -80,6 +80,7 @@ async function main(): Promise<void> {
     const folder = options.data ?? join(homedir(), '.salesforce-data-cleanup');
     const store = new Store(options.demo ? ':memory:' : join(folder, `${user.organizationId}.sqlite`));
     closeUnfinished(store);
+    store.endOldRestores();
     if (options.demo) {
         store.saveSettings({ ...DEFAULT_SETTINGS, changesEnabled: true, researchEnabled: true, accountLinkedInField: 'LinkedIn_Page__c', alternateEmailField: 'Personal_Email__c' });
     }

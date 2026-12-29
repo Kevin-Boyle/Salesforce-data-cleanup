@@ -36,6 +36,8 @@ function summary(app: App): Summary {
 }
 
 function listLog(app: App, page: number): Page<LogEntry> {
+    // The app can stay open for many days, so do this each time the page opens.
+    app.store.endOldRestores();
     return {
         total: app.store.one('SELECT COUNT(*) AS total FROM log')!.total,
         rows: app.store.all(`SELECT * FROM log ORDER BY id DESC LIMIT ${LOG_PAGE_SIZE} OFFSET ?`, Math.max(0, Math.trunc(page)) * LOG_PAGE_SIZE).map((row) => ({
@@ -48,7 +50,7 @@ function listLog(app: App, page: number): Page<LogEntry> {
             notes: JSON.parse(row.details).notes,
             person: row.person,
             at: row.at,
-            canRestore: canRestore(row.action, row.status)
+            canRestore: canRestore(row.action, row.status, row.restore_ended === 1)
         }))
     };
 }

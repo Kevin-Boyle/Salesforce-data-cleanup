@@ -33,7 +33,8 @@ Research is optional and Anthropic bills it to your account. Sign in with `ant a
 
 ## Where the data goes
 
-- Scan results, decisions and the change log are in `~/.salesforce-data-cleanup`, in one file for each org. Only your user account can read the folder. The change log contains full copies of merged and deleted records, because restore needs them. Delete the folder to remove this data.
+- Scan results, decisions and the change log are in `~/.salesforce-data-cleanup`, in one file for each org. Only your user account can read the folder. The change log contains full copies of merged records, because restore needs them. The app removes these copies after 15 days, when Salesforce cannot restore the records. Delete the folder to remove all data.
+- When a new version of the app changes the data file, it first saves a copy of the old file in the same folder. The name of the copy ends with `.version-` and a number.
 - The app keeps no Salesforce password or token. It asks the Salesforce CLI for a token each time it starts.
 - The web page is available only on this computer, and only through the address that the app prints.
 - Research sends the account name, website domain, location and your list of industries to Claude. Nothing else goes to a different service.
