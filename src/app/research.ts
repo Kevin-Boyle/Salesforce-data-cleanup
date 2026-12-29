@@ -1,6 +1,8 @@
 /** Runs research for accounts, and saves the values that the user approves. */
 import type Anthropic from '@anthropic-ai/sdk';
 import { companyDomain, emailDomain } from '../rules/domains.ts';
+import { cleanName } from '../rules/names.ts';
+import { pairKey } from '../rules/pairs.ts';
 import { exactNumber, linkedInPage } from '../rules/research.ts';
 import { hasValue } from '../rules/values.ts';
 import { messageOf, UserError } from '../salesforce/errors.ts';
@@ -8,6 +10,9 @@ import { quote } from '../salesforce/client.ts';
 import type { FieldDescribe, SObject } from '../salesforce/types.ts';
 import { checkIds, type App } from './app.ts';
 import { ask, ClaudeStopError, ESTIMATES, type FoundValue, type ResearchKey, type ResearchStep } from './claude.ts';
+import { checkParent } from './accounts.ts';
+import { findAccountByName } from './check.ts';
+import { readSide } from './pairs.ts';
 import { fieldMap, readFields } from './records.ts';
 import { refreshRecords } from './scan.ts';
 import type { Page, ResearchDecision, ResearchedAccount, ResearchPlan, ResearchRun } from './types.ts';
@@ -21,16 +26,19 @@ const MAX_INDUSTRIES = 150;
 
 const STANDARD_FIELDS: Record<Exclude<ResearchKey, 'linkedin'>, string> = {
     website: 'Website', industry: 'Industry', description: 'Description', employees: 'NumberOfEmployees',
-    city: 'BillingCity', state: 'BillingState', country: 'BillingCountry', revenue: 'AnnualRevenue'
+    city: 'BillingCity', state: 'BillingState', country: 'BillingCountry', revenue: 'AnnualRevenue', parent: 'ParentId'
 };
 
 type Fields = Map<ResearchKey, FieldDescribe>;
 
-/** Returns the fields that research can fill, and that this user can change. */
-async function availableFields(app: App): Promise<Fields> {
+/**
+ * Returns the fields that research can fill, and that this user can change.
+ * @param withParent also looks for the parent company. Most companies have none, so the user selects this for each run.
+ */
+async function availableFields(app: App, withParent: boolean): Promise<Fields> {
     const all = await fieldMap(app, 'Account');
     const names = Object.entries({ ...STANDARD_FIELDS, linkedin: app.store.settings().accountLinkedInField }) as [ResearchKey, string | null][];
-    return new Map(names.map(([key, name]) => [key, all.get(name ?? '')] as const).filter((item): item is [ResearchKey, FieldDescribe] => item[1]?.updateable === true));
+    return new Map(names.map(([key, name]) => [key, all.get(name ?? '')] as const).filter((item): item is [ResearchKey, FieldDescribe] => item[1]?.updateable === true && (withParent || item[0] !== 'parent')));
 }
 
 function missingKeys(account: SObject, fields: Fields): ResearchKey[] {
@@ -51,12 +59,12 @@ async function readAccounts(app: App, ids: string[], fields: Fields): Promise<(S
 
 const industriesOf = (field: FieldDescribe | undefined) => (field?.picklistValues ?? []).filter((item) => item.active);
 
-export async function planResearch(app: App, accountIds: string[]): Promise<ResearchPlan> {
+export async function planResearch(app: App, accountIds: string[], withParent = false): Promise<ResearchPlan> {
     if (!app.store.settings().researchEnabled) {
         throw new UserError('Research is turned off. You can turn it on in Setup.');
     }
     checkIds('Account', accountIds, MAX_ACCOUNTS);
-    const fields = await availableFields(app);
+    const fields = await availableFields(app, withParent);
     const isLikely = `SELECT id FROM pairs WHERE status = 'Open' AND strength = 'Likely' AND (first_id = ? OR second_id = ?)`;
     const isActive = "SELECT id FROM research_accounts WHERE status = 'Running' AND account_id = ?";
     const plan: ResearchPlan = { accountIds: [], estimate: 0, highestLimit: app.store.settings().researchLimit, notes: [] };
@@ -92,12 +100,12 @@ export class ResearchRunner {
         app.store.together(() => this.end(null, 'Stopped', 'The app stopped during this run.'));
     }
 
-    async start(accountIds: string[], limit: number): Promise<number> {
+    async start(accountIds: string[], limit: number, withParent = false): Promise<number> {
         const { store } = this.app;
         if (store.one("SELECT id FROM research_runs WHERE status = 'Running'")) {
             throw new UserError('A research run is in progress. Wait until it is complete.');
         }
-        const plan = await planResearch(this.app, accountIds);
+        const plan = await planResearch(this.app, accountIds, withParent);
         if (plan.accountIds.length === 0) {
             throw new UserError('No account in this selection needs research.');
         }
@@ -113,7 +121,7 @@ export class ResearchRunner {
             }
             return id;
         });
-        this.current = this.work(client, runId, limit);
+        this.current = this.work(client, runId, limit, withParent);
         return runId;
     }
 
@@ -149,7 +157,7 @@ export class ResearchRunner {
         }
     }
 
-    private async work(client: Anthropic, runId: number, limit: number): Promise<void> {
+    private async work(client: Anthropic, runId: number, limit: number, withParent: boolean): Promise<void> {
         const { store } = this.app;
         const waiting = store.all("SELECT id, account_id FROM research_accounts WHERE run_id = ? AND status = 'Running' ORDER BY id", runId);
         /** The cost of the requests that have no answer yet. */
@@ -177,7 +185,7 @@ export class ResearchRunner {
                 }
                 let message: string | null;
                 try {
-                    message = await this.researchAccount(runId, item.id, item.account_id, send);
+                    message = await this.researchAccount(runId, item.id, item.account_id, withParent, send);
                 } catch (error) {
                     if (error instanceof LimitError || error instanceof ClaudeStopError) {
                         store.together(() => this.end(runId, error instanceof LimitError ? 'Stopped' : 'Failed', error.message));
@@ -198,10 +206,11 @@ export class ResearchRunner {
         runId: number,
         researchId: number,
         accountId: string,
+        withParent: boolean,
         send: (step: ResearchStep, subject: Parameters<typeof ask>[2]) => ReturnType<typeof ask>
     ): Promise<string | null> {
         const { store } = this.app;
-        const fields = await availableFields(this.app);
+        const fields = await availableFields(this.app, withParent);
         const [account] = await readAccounts(this.app, [accountId], fields);
         if (!account) {
             return 'This account is not in Salesforce now.';
@@ -280,6 +289,12 @@ export class ResearchRunner {
                 const wanted = this.app.user.isMultiCurrency ? toText(account.CurrencyIsoCode) : this.app.user.currency;
                 return item.currency === wanted ? exactNumber(item.value) : null;
             }
+            case 'parent':
+                if (cleanName(item.value) === cleanName(toText(account.Name))) {
+                    return undefined;
+                }
+                // Without an account for the parent company, the person can look for it, or leave it.
+                return findAccountByName(this.app, item.value, account.Id);
             case 'linkedin':
                 return linkedInPage(item.value) ?? undefined;
             default: {
@@ -318,7 +333,7 @@ export async function listResearch(app: App, page: number): Promise<Page<Researc
         return { rows: [], total };
     }
     const fields = new Map((await readFields(app, 'Account')).map((field) => [field.name, field]));
-    const accounts = await readAccounts(app, items.map((item) => item.account_id), await availableFields(app));
+    const accounts = await readAccounts(app, items.map((item) => item.account_id), await availableFields(app, true));
     const rows = items.map((item, i): ResearchedAccount => ({
         id: item.id,
         accountId: item.account_id,
@@ -329,6 +344,8 @@ export async function listResearch(app: App, page: number): Promise<Page<Researc
             .filter((value) => accounts[i] && fields.get(value.field_name)?.canEdit)
             .map((value) => {
                 const field = fields.get(value.field_name)!;
+                const current = toText(accounts[i]![field.name]);
+                const linked = field.lookupObject === 'Account' ? [value.value, current].filter((id) => id !== null).map((id) => [id, readSide(app, 'Account', id)?.name ?? id]) : [];
                 return {
                     id: value.id,
                     fieldName: field.name,
@@ -336,8 +353,10 @@ export async function listResearch(app: App, page: number): Promise<Page<Researc
                     type: field.type,
                     choices: field.choices,
                     found: value.found,
+                    lookupObject: field.lookupObject,
+                    names: Object.fromEntries(linked),
                     value: value.value,
-                    current: toText(accounts[i]![field.name]),
+                    current,
                     sourceUrl: value.source_url,
                     quote: value.quote,
                     quoteChecked: value.quote_checked === 1,
@@ -389,6 +408,9 @@ export function approveResearch(app: App, researchId: number, decisions: Researc
             if ((now ?? '') !== (decision.current ?? '')) {
                 throw new UserError(`${field.label} changed after this page opened. Open the page again.`);
             }
+            if (field.name === 'ParentId') {
+                await checkParent(app, accountId, chosen);
+            }
             const typed = toValue(field, chosen);
             if (typeof typed === 'number' && !Number.isFinite(typed)) {
                 throw new UserError(`Enter a number for ${field.label}.`);
@@ -404,6 +426,9 @@ export function approveResearch(app: App, researchId: number, decisions: Researc
         }
         app.store.together(() => {
             closeValues(app, researchId, values.map((value) => value.id), 'Approved');
+            if (saved.ParentId) {
+                app.store.run("UPDATE pairs SET status = 'Nested' WHERE id = ?", pairKey(accountId, saved.ParentId));
+            }
             const labels = values.map((value) => fields.get(value.field_name)!.label).join(', ');
             app.store.addLog('Update', 'Completed', 'Account', accountId, `Save researched values on ${account.Name}: ${labels}`, app.user.userFullName, {
                 notes: [], changes: [{ id: accountId, saved, previous }], sources

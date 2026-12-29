@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { AccountFilters, AccountOrder, AccountRow, ActionResult } from '../../../src/app/types.ts';
 import { call } from '../api.ts';
-import { dateOf, goTo, money, plural, useAction, useLoad, useSummary, type Route } from '../hooks.ts';
+import { dateOf, goTo, money, plural, saveFile, timeOf, useAction, useLoad, useSummary, type Route } from '../hooks.ts';
 import { Dialog, GradeMark, LETTERS, Loading, Message, Notes, Pager, RecordLink, SearchBox } from '../ui.tsx';
 import { OwnerPicker } from './FieldEditor.tsx';
 
@@ -13,7 +13,7 @@ export function Accounts({ route }: { route: Route }) {
     const read = (name: string) => route.search.get(name) ?? '';
     const filters: AccountFilters = {
         grade: read('grade'), search: read('search'), ownerId: read('owner'), creatorId: read('creator'), createdDays: Number(read('days')) || null,
-        inactiveOwner: read('inactive') === 'true', order: (read('order') || 'worst') as AccountOrder, page: Number(read('page'))
+        inactiveOwner: read('inactive') === 'true', from: read('from'), to: read('to'), source: read('source'), order: (read('order') || 'worst') as AccountOrder, page: Number(read('page'))
     };
     const { data, error, isLoading, reload } = useLoad(() => call('listAccounts', filters), [route.search.toString(), summary.lastScan]);
     const [selected, setSelected] = useState<Map<string, AccountRow>>(new Map());
@@ -34,10 +34,7 @@ export function Accounts({ route }: { route: Route }) {
         setSelected(next);
     };
     const download = () => action.run(async () => {
-        const url = URL.createObjectURL(new Blob([await call('exportAccounts', filters)], { type: 'text/csv' }));
-        const link = Object.assign(document.createElement('a'), { href: url, download: `accounts-${new Date().toISOString().slice(0, 10)}.csv` });
-        link.click();
-        URL.revokeObjectURL(url);
+        saveFile('accounts', await call('exportAccounts', filters));
     });
     const finish = async (text: string, notes: string[]) => {
         setWork(null);
@@ -74,6 +71,8 @@ export function Accounts({ route }: { route: Route }) {
                 {people.length > 0 && <button type="button" onClick={() => show({ owner: '', creator: '' })}>Show all people</button>}
                 {data && <span className="total">{plural(data.total, 'account')}</span>}
             </div>
+            {filters.from && filters.to && <Message kind="info">Accounts that came together from {timeOf(filters.from)} to {timeOf(filters.to)}. <button type="button" className="link" onClick={() => show({ from: '', to: '', creator: '' })}>Show all accounts</button></Message>}
+            {filters.source && <Message kind="info">Accounts with the source {filters.source === '-' ? 'empty' : filters.source}. <button type="button" className="link" onClick={() => show({ source: '' })}>Show all sources</button></Message>}
             {(error || action.error) && <Message>{error ?? action.error}</Message>}
             {result && <Message kind={result.notes.length > 0 ? 'warn' : 'good'}>{result.text}<Notes notes={result.notes} /></Message>}
             {isLoading && !data && <Loading />}
@@ -167,16 +166,18 @@ function DeleteDialog({ rows, onClose, onDone }: DialogProps) {
 }
 
 function ResearchDialog({ ids, onClose }: { ids: string[]; onClose: () => void }) {
-    const { data: plan, error } = useLoad(() => call('planResearch', ids), []);
+    const [withParent, setWithParent] = useState(false);
+    const { data: plan, error } = useLoad(() => call('planResearch', ids, withParent), [withParent]);
     const [limit, setLimit] = useState('');
     const action = useAction();
     const start = () => action.run(async () => {
-        await call('startResearch', plan!.accountIds, Number(limit || Math.min(plan!.highestLimit, Math.max(0.1, plan!.estimate * 2))));
+        await call('startResearch', plan!.accountIds, Number(limit || Math.min(plan!.highestLimit, Math.max(0.1, plan!.estimate * 2))), withParent);
         goTo('research');
     });
     return (
         <Dialog title="Research accounts with Claude" onClose={onClose}>
             {error && <Message>{error}</Message>}
+            <label className="option"><input type="checkbox" checked={withParent} onChange={(event) => setWithParent(event.target.checked)} /> Also look for the parent company</label>
             {!plan && !error && <Loading />}
             {plan && (
                 <>

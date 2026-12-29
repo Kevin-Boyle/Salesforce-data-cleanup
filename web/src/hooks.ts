@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
-import type { Summary } from '../../src/app/types.ts';
+import type { ObjectName, Summary } from '../../src/app/types.ts';
 
 export const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
@@ -99,6 +99,17 @@ export const SummaryContext = createContext<{ summary: Summary; reload: () => Pr
 
 export function useSummary() {
     return useContext(SummaryContext)!;
+}
+
+const OBJECT_NAMES: Record<ObjectName, string> = { Account: 'account', Contact: 'contact', Lead: 'lead' };
+export const nameOfObject = (objectName: ObjectName) => OBJECT_NAMES[objectName];
+export const toObjectName = (text: string | undefined): ObjectName => (text === 'Contact' || text === 'Lead' ? text : 'Account');
+
+/** Gives a file to the user. It goes to the download folder of the browser. */
+export function saveFile(name: string, text: string): void {
+    const url = URL.createObjectURL(new Blob([text], { type: 'text/csv' }));
+    Object.assign(document.createElement('a'), { href: url, download: `${name}-${new Date().toISOString().slice(0, 10)}.csv` }).click();
+    URL.revokeObjectURL(url);
 }
 
 export const plural = (count: number, one: string, many = `${one}s`) => `${count.toLocaleString()} ${count === 1 ? one : many}`;

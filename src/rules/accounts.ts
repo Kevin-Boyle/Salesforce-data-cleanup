@@ -96,7 +96,8 @@ export function compareAccounts(a: AccountKeys, b: AccountKeys): Match {
     if (!hasLink && a.domain !== null && b.domain !== null) {
         match.add(-25, `Different domains: ${a.domain} and ${b.domain}`);
     }
-    if (a.country !== null && b.country !== null && a.country !== b.country) {
+    const isOtherCountry = a.country !== null && b.country !== null && a.country !== b.country;
+    if (isOtherCountry) {
         match.reasons.push('Check before you merge: the countries are different');
     }
 
@@ -104,6 +105,7 @@ export function compareAccounts(a: AccountKeys, b: AccountKeys): Match {
     if (match.isFamily) {
         match.reasons.push('These accounts can be a parent company and a part of it');
     }
+    match.isExact = isSame(a.clean, b.clean) && isSame(a.domain, b.domain) && !isOtherCountry && !match.isFamily;
     return match.finish();
 }
 

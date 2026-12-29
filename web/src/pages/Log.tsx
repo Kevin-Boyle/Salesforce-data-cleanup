@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { LogEntry } from '../../../src/app/types.ts';
 import { call } from '../api.ts';
-import { goTo, plural, timeOf, useAction, useLoad, useSummary, type Route } from '../hooks.ts';
+import { goTo, plural, saveFile, timeOf, useAction, useLoad, useSummary, type Route } from '../hooks.ts';
 import { Dialog, Loading, Message, Notes, Pager } from '../ui.tsx';
 
 const PAGE_SIZE = 50;
@@ -16,12 +16,7 @@ export function Log({ route }: { route: Route }) {
     const [clearing, setClearing] = useState(false);
     const [cleared, setCleared] = useState<number | null>(null);
     const action = useAction();
-    const save = async () => {
-        const url = URL.createObjectURL(new Blob([await call('exportLog')], { type: 'text/csv' }));
-        const link = Object.assign(document.createElement('a'), { href: url, download: `change-log-${new Date().toISOString().slice(0, 10)}.csv` });
-        link.click();
-        URL.revokeObjectURL(url);
-    };
+    const save = async () => saveFile('change-log', await call('exportLog'));
     // The file is saved first. If that fails, the app does not clear the log.
     const saveAndClear = () => action.run(async () => {
         await save();

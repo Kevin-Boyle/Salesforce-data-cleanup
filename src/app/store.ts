@@ -55,10 +55,28 @@ CREATE INDEX research_values_research ON research_values (research_id);
  * the version before it. Add a new step at the end. Do not change a step after a release, because
  * the files of the users already have it.
  */
-const UPGRADES = [
+export const UPGRADES = [
     SCHEMA,
     // 1 if the restore period ended and the app removed its saved copies of the records.
-    'ALTER TABLE log ADD COLUMN restore_ended INTEGER NOT NULL DEFAULT 0;'
+    'ALTER TABLE log ADD COLUMN restore_ended INTEGER NOT NULL DEFAULT 0;',
+    // Leads, the source of each account, exact pairs, and the values for the checks of new records and of formats.
+    `
+    ALTER TABLE accounts ADD COLUMN source TEXT;
+    CREATE INDEX accounts_creator ON accounts (creator_id, created);
+    ALTER TABLE pairs ADD COLUMN is_exact INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE pairs ADD COLUMN found TEXT NOT NULL DEFAULT '';
+    CREATE TABLE leads (
+        id TEXT PRIMARY KEY, name TEXT NOT NULL, company TEXT, email TEXT, title TEXT, owner_id TEXT, creator_id TEXT,
+        created TEXT NOT NULL, source TEXT, filled INTEGER NOT NULL
+    );
+    CREATE TABLE match_keys (id TEXT PRIMARY KEY, object_name TEXT NOT NULL, keys TEXT NOT NULL);
+    CREATE INDEX match_keys_object ON match_keys (object_name);
+    CREATE TABLE formats (
+        record_id TEXT NOT NULL, field_name TEXT NOT NULL, object_name TEXT NOT NULL, kind TEXT NOT NULL, code TEXT NOT NULL,
+        spelling TEXT NOT NULL, text TEXT NOT NULL, PRIMARY KEY (record_id, field_name)
+    );
+    CREATE INDEX formats_group ON formats (object_name, field_name, code, spelling);
+    `
 ];
 
 export type Row = Record<string, any>;
@@ -107,6 +125,7 @@ export const DEFAULT_SETTINGS: Settings = {
 
 export class Store {
     readonly file: string;
+    private keyChanges = 0;
     private readonly database: DatabaseSync;
     private readonly statements = new Map<string, StatementSync>();
 
@@ -123,6 +142,15 @@ export class Store {
         // With this setting, SQLite writes zeros over data that the app removes.
         this.database.exec('PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 3000; PRAGMA secure_delete = ON;');
         this.upgrade();
+    }
+
+    /** Changes when the saved match keys change, also if a different process changes the file. The check of new records then reads them again. */
+    get keysVersion(): string {
+        return `${this.one('PRAGMA data_version')!.data_version}:${this.keyChanges}`;
+    }
+
+    markKeysChanged(): void {
+        this.keyChanges++;
     }
 
     /** Changes the tables of an older file to the tables of this version. Keeps all data. */
@@ -191,12 +219,21 @@ export class Store {
     }
 
     settings(): Settings {
-        const saved = this.all('SELECT name, value FROM settings').map(({ name, value }) => [name, JSON.parse(value)]);
+        const saved = this.all('SELECT name, value FROM settings').filter(({ name }) => Object.hasOwn(DEFAULT_SETTINGS, name)).map(({ name, value }) => [name, JSON.parse(value)]);
         return { ...DEFAULT_SETTINGS, ...Object.fromEntries(saved) };
     }
 
     saveSettings(settings: Settings): void {
         this.together(() => this.put('settings', Object.entries(settings).map(([name, value]) => ({ name, value: JSON.stringify(value) }))));
+    }
+
+    /** The time of the last report file, or null. It is in the settings table, but the user cannot change it. */
+    get lastReport(): string | null {
+        return this.one("SELECT value FROM settings WHERE name = 'lastReport'")?.value ?? null;
+    }
+
+    set lastReport(at: string) {
+        this.put('settings', [{ name: 'lastReport', value: at }]);
     }
 
     addLog(action: LogAction, status: LogStatus, objectName: ObjectName, recordId: string | null, summary: string, person: string, details: Details): number {
@@ -239,6 +276,10 @@ export class Store {
         const isIn = 'IN (SELECT value FROM json_each(?))';
         this.run(`DELETE FROM accounts WHERE id ${isIn}`, list);
         this.run(`DELETE FROM contacts WHERE id ${isIn}`, list);
+        this.run(`DELETE FROM leads WHERE id ${isIn}`, list);
+        this.run(`DELETE FROM match_keys WHERE id ${isIn}`, list);
+        this.run(`DELETE FROM formats WHERE record_id ${isIn}`, list);
+        this.markKeysChanged();
         this.run(`DELETE FROM pairs WHERE first_id ${isIn} OR second_id ${isIn}`, list, list);
         this.run(`UPDATE research_accounts SET status = 'Done', message = 'The account was removed.' WHERE status = 'Review' AND account_id ${isIn}`, list);
     }

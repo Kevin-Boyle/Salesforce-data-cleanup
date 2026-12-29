@@ -28,12 +28,13 @@ const COMPANIES: Record<string, { site: string | null; page: string; facts: Fact
     },
     'Saltmarsh Robotics': {
         site: 'https://saltmarsh.example/',
-        page: 'Saltmarsh Robotics builds small robots that inspect tidal walls and harbors. Contact us in Norwich, United Kingdom.',
+        page: 'Saltmarsh Robotics builds small robots that inspect tidal walls and harbors. Contact us in Norwich, United Kingdom. Saltmarsh Robotics is a division of Harbor and Pine Logistics.',
         facts: [
             { field: 'description', value: 'Builds small robots that inspect tidal walls and harbors.', quote: 'Saltmarsh Robotics builds small robots that inspect tidal walls and harbors' },
             { field: 'industry', value: 'Manufacturing', quote: 'builds small robots that inspect tidal walls' },
             { field: 'city', value: 'Norwich', quote: 'Contact us in Norwich, United Kingdom' },
-            { field: 'country', value: 'United Kingdom', quote: 'Contact us in Norwich, United Kingdom' }
+            { field: 'country', value: 'United Kingdom', quote: 'Contact us in Norwich, United Kingdom' },
+            { field: 'parent', value: 'Harbor and Pine Logistics', quote: 'Saltmarsh Robotics is a division of Harbor and Pine Logistics' }
         ],
         search: [
             { field: 'employees', value: '51-200', quote: 'Saltmarsh Robotics has 51-200 employees' },

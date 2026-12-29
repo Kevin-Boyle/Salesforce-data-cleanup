@@ -1,24 +1,28 @@
 /** The functions that the pages can call. The page gets the types of these functions from this file. */
 import type Anthropic from '@anthropic-ai/sdk';
 import type { App } from './app.ts';
-import { csvCell, daysAgo, deleteAccounts, exportAccounts, listAccounts, listOwners, listPeople, nestAccount, reassignAccounts } from './accounts.ts';
+import { daysAgo, deleteAccounts, exportAccounts, listAccounts, listLoads, listOwners, listPeople, listSources, nestAccount, reassignAccounts } from './accounts.ts';
 import { checkKey } from './claude.ts';
+import { makeCsv, type CheckKind } from '../rules/csv.ts';
 import { mergeRecords } from './merge.ts';
-import { countGrades, decidePair, findRecords, listPairs, type PairFilters } from './pairs.ts';
+import { checkRows } from './check.ts';
+import { applyFormat, listFormats } from './formats.ts';
+import { countGrades, decidePair, findRecords, IS_EXACT, listPairs, type PairFilters } from './pairs.ts';
 import { countLinks, readFields, readLinkedRecords, readRecords } from './records.ts';
 import { approveResearch, listResearch, listRuns, planResearch, rejectResearch, type ResearchRunner } from './research.ts';
 import { canRestore, restoreChange } from './restore.ts';
 import { runScan } from './scan.ts';
 import { readSetup, saveSetup } from './setup.ts';
-import type { AccountFilters, LogEntry, MergeRequest, ObjectName, Page, PairStatus, ResearchDecision, Settings, Summary } from './types.ts';
+import type { AccountFilters, CheckRow, FormatChange, LogEntry, MergeRequest, ObjectName, Page, PairStatus, ResearchDecision, Settings, Summary } from './types.ts';
 
 const LOG_PAGE_SIZE = 50;
 
-function summary(app: App): Summary {
+async function summary(app: App): Promise<Summary> {
     const { store } = app;
     const count = (sql: string, ...values: string[]) => store.one(`SELECT COUNT(*) AS total FROM ${sql}`, ...values)!.total as number;
     const [last, earlier] = store.all('SELECT at, grades FROM scans ORDER BY id DESC LIMIT 2');
     const likely = "pairs WHERE status = 'Open' AND strength = 'Likely' AND object_name = ?";
+    const exact = `pairs p WHERE p.status = 'Open' AND ${IS_EXACT} AND p.object_name = ?`;
     return {
         org: { name: app.user.organizationName, user: app.user.userFullName, url: app.instanceUrl, isSandbox: app.isSandbox, isDemo: app.isDemo },
         changesEnabled: store.settings().changesEnabled,
@@ -26,6 +30,10 @@ function summary(app: App): Summary {
         lastScan: last?.at ?? null,
         likelyAccounts: count(likely, 'Account'),
         likelyContacts: count(likely, 'Contact'),
+        likelyLeads: count(likely, 'Lead'),
+        leadMatches: count("(SELECT DISTINCT second_id FROM pairs WHERE status = 'Open' AND strength = 'Likely' AND object_name = ?)", 'LeadMatch'),
+        exactPairs: { Account: count(exact, 'Account'), Contact: count(exact, 'Contact'), Lead: count(exact, 'Lead') },
+        formats: (await listFormats(app)).length,
         newAccounts7: count('accounts WHERE created >= ?', daysAgo(7)),
         newAccounts30: count('accounts WHERE created >= ?', daysAgo(30)),
         accounts: count('accounts'),
@@ -61,7 +69,7 @@ function exportLog(app: App): string {
     const lines = app.store.all('SELECT * FROM log ORDER BY id').map((row) => [
         row.at, row.action, row.status, row.object_name, row.record_id, row.summary, (JSON.parse(row.details).notes as string[]).join(' '), row.person
     ]);
-    return `\uFEFF${[header, ...lines].map((line) => line.map(csvCell).join(',')).join('\r\n')}\r\n`;
+    return makeCsv([header, ...lines]);
 }
 
 /**
@@ -103,12 +111,17 @@ export function createApi(app: App, runner: ResearchRunner, makeClaude: () => An
         reassign: (ids: string[], ownerId: string) => reassignAccounts(app, ids, ownerId),
         deleteAccounts: (ids: string[]) => deleteAccounts(app, ids),
         listPeople: async (days: number | null) => listPeople(app, days),
+        listLoads: async (days: number | null) => listLoads(app, days),
+        listSources: async (days: number | null) => listSources(app, days),
+        checkRows: (kind: CheckKind, rows: CheckRow[]) => checkRows(app, kind, rows),
+        listFormats: () => listFormats(app),
+        applyFormat: (change: FormatChange) => applyFormat(app, change),
         listLog: async (page: number) => listLog(app, page),
         exportLog: async () => exportLog(app),
         clearLog: async () => clearLog(app),
         restore: (logId: number) => restoreChange(app, logId),
-        planResearch: (ids: string[]) => planResearch(app, ids),
-        startResearch: (ids: string[], limit: number) => runner.start(ids, limit),
+        planResearch: (ids: string[], withParent = false) => planResearch(app, ids, withParent),
+        startResearch: (ids: string[], limit: number, withParent = false) => runner.start(ids, limit, withParent),
         stopResearch: async (runId: number) => runner.stop(runId),
         listRuns: async () => listRuns(app),
         listResearch: (page: number) => listResearch(app, page),

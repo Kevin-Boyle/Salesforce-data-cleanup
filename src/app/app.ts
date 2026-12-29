@@ -37,7 +37,7 @@ export class App {
     }
 }
 
-const PREFIXES: Record<ObjectName, string> = { Account: '001', Contact: '003' };
+const PREFIXES: Record<ObjectName, string> = { Account: '001', Contact: '003', Lead: '00Q' };
 
 /** Makes sure that each ID is an ID of the given object, and that no ID is there two times. */
 export function checkIds(objectName: ObjectName, ids: string[], most: number): void {

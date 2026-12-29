@@ -12,6 +12,7 @@
     "build": "vite build web",
     "start": "npm run build && node src/main.ts",
     "demo": "npm run build && node src/main.ts --demo",
+    "report": "node src/main.ts --scan-only",
     "check": "tsc --noEmit",
     "test": "node --test --test-reporter=spec \"test/**/*.test.ts\"",
     "test:pages": "node test/pages.ts"
