@@ -1,8 +1,11 @@
 /** The data that the server and the pages send to each other. */
+import type { FormatKind } from '../rules/formats.ts';
 import type { Letter } from '../rules/grades.ts';
 import type { Strength } from '../rules/match.ts';
 
-export type ObjectName = 'Account' | 'Contact';
+export type ObjectName = 'Account' | 'Contact' | 'Lead';
+/** LeadMatch: a lead, and the contact or the account that it belongs to. The other pairs have two records of one object. */
+export type PairKind = ObjectName | 'LeadMatch';
 
 export interface Choice {
     label: string;
@@ -101,6 +104,13 @@ export interface Summary {
     lastScan: string | null;
     likelyAccounts: number;
     likelyContacts: number;
+    likelyLeads: number;
+    /** Leads that are likely to be a contact, or a person at an account. */
+    leadMatches: number;
+    /** Pairs that the user can approve together. */
+    exactPairs: Record<ObjectName, number>;
+    /** Fields and values that have more than one spelling. */
+    formats: number;
     newAccounts7: number;
     newAccounts30: number;
     accounts: number;
@@ -122,6 +132,7 @@ export type PairStatus = 'Open' | 'Later' | 'Dismissed' | 'Nested';
 
 export interface PairSide {
     id: string;
+    objectName: ObjectName;
     name: string;
     detail: string | null;
     owner: string | null;
@@ -140,6 +151,7 @@ export interface Pair {
     strength: Strength;
     reasons: string[];
     isFamily: boolean;
+    isExact: boolean;
     status: PairStatus;
     first: PairSide;
     second: PairSide;
@@ -162,6 +174,10 @@ export interface AccountFilters {
     /** Shows only accounts created in this number of days. */
     createdDays?: number | null;
     inactiveOwner?: boolean;
+    /** Shows only accounts created between these two times. An import has these. */
+    from?: string;
+    to?: string;
+    source?: string;
     order?: AccountOrder;
     page?: number;
 }
@@ -192,6 +208,93 @@ export interface PersonRow {
     /** All accounts that this person owns, and how many of these have a D or F now. */
     owned: number;
     ownedPoor: number;
+    /** Accounts that this person created in the period, and that are likely copies of an older account. */
+    createdCopies: number;
+}
+
+/** Many accounts that one user created in a short time. This is usually an import or an integration. */
+export interface LoadRow {
+    creatorId: string;
+    creator: string | null;
+    from: string;
+    to: string;
+    accounts: number;
+    poor: number;
+    copies: number;
+    score: number;
+}
+
+/** The accounts with one value in the Account Source field. */
+export interface SourceRow {
+    source: string | null;
+    accounts: number;
+    poor: number;
+    copies: number;
+    score: number;
+}
+
+export interface CheckRow {
+    company?: string | null;
+    fullName?: string | null;
+    firstName?: string | null;
+    lastName?: string | null;
+    email?: string | null;
+    title?: string | null;
+    website?: string | null;
+    phone?: string | null;
+    linkedIn?: string | null;
+    city?: string | null;
+    country?: string | null;
+}
+
+export interface CheckMatch {
+    record: PairSide;
+    score: number;
+    strength: Strength;
+    reasons: string[];
+}
+
+export interface CheckResult {
+    /** New: the app found no record like this one. */
+    status: 'Likely' | 'Possible' | 'New';
+    matches: CheckMatch[];
+    /** For a person: the account of the company. */
+    account: CheckMatch | null;
+    /** The position of an earlier row of the same file that is likely the same, or null. */
+    sameAs: number | null;
+}
+
+export interface FormatSpelling {
+    spelling: string;
+    count: number;
+    /** One value with this spelling. For phone numbers, the spelling is only the name of the form. */
+    example: string;
+}
+
+export interface FormatGroup {
+    objectName: ObjectName;
+    fieldName: string;
+    label: string;
+    kind: FormatKind;
+    code: string;
+    name: string;
+    spellings: FormatSpelling[];
+    /** The values that the user can select as the result. The first one is the suggestion. */
+    targets: string[];
+}
+
+export interface FormatChange {
+    objectName: ObjectName;
+    fieldName: string;
+    code: string;
+    /** The spellings to change. */
+    from: string[];
+    target: string;
+}
+
+export interface FormatResult extends ActionResult {
+    /** The number of values that are left. The page sends the change again until this is 0. */
+    left: number;
 }
 
 export interface ActionResult {
@@ -247,6 +350,10 @@ export interface ResearchValue {
     type: string;
     choices: Choice[] | null;
     found: string;
+    /** For a field that points to a record. */
+    lookupObject: string | null;
+    /** The names of the records in value and current. The key is the record ID. */
+    names: Record<string, string>;
     /** The value to save, or null if a person must choose it, for example when the source gives a range. */
     value: string | null;
     current: string | null;

@@ -87,45 +87,81 @@ export function groupsOf(pairs: [string, string][]): Map<string, string> {
     return new Map([...parent.keys()].map((id) => [id, top(id)]));
 }
 
-async function findPairs<T>(records: Map<string, T>, rules: Rules<T>): Promise<FoundPair[]> {
-    const byValue = new Map<string, string[]>();
-    for (const [id, keys] of records) {
-        for (const value of new Set(rules.index(keys))) {
-            if (value !== null) {
-                const ids = byValue.get(value);
-                if (ids) {
-                    ids.push(id);
-                } else {
-                    byValue.set(value, [id]);
+/** Records that the app can search by their values. */
+export class MatchIndex<T> {
+    readonly records: Map<string, T>;
+    private readonly rules: Rules<T>;
+    private readonly byValue = new Map<string, string[]>();
+
+    constructor(records: Map<string, T>, rules: Rules<T>) {
+        this.records = records;
+        this.rules = rules;
+        for (const [id, keys] of records) {
+            for (const value of new Set(rules.index(keys))) {
+                if (value !== null) {
+                    const ids = this.byValue.get(value);
+                    if (ids) {
+                        ids.push(id);
+                    } else {
+                        this.byValue.set(value, [id]);
+                    }
                 }
             }
         }
     }
-    const pairs: FoundPair[] = [];
+
+    /** Returns the IDs of the records that share a value with these keys. */
+    candidates(keys: T): Set<string> {
+        const found = new Set<string>();
+        for (const value of new Set(this.rules.search(keys))) {
+            const ids = value === null ? undefined : this.byValue.get(value);
+            if (ids && ids.length <= MAX_SHARED) {
+                ids.forEach((id) => found.add(id));
+            }
+        }
+        return found;
+    }
+
+    /** Compares one new record with all records. The best match is first. */
+    find(keys: T): { id: string; match: Match }[] {
+        return [...this.candidates(keys)]
+            .map((id) => ({ id, match: this.rules.compare(keys, this.records.get(id)!) }))
+            .filter(({ match }) => match.score >= POSSIBLE_SCORE)
+            .sort((a, b) => b.match.score - a.match.score || a.id.localeCompare(b.id));
+    }
+}
+
+export const accountIndex = (records: Map<string, AccountKeys>) => new MatchIndex(records, accountRules);
+export const contactIndex = (records: Map<string, ContactKeys>) => new MatchIndex(records, contactRules);
+
+/** Does the work for each item, and lets the app answer the pages between the items. */
+export async function inSteps<T>(items: Iterable<T>, work: (item: T) => void): Promise<void> {
     let count = 0;
-    const compared = new Set<string>();
-    for (const [id, keys] of records) {
+    for (const item of items) {
         if (++count % STEP === 0) {
             await new Promise((resolve) => { setImmediate(resolve); });
         }
-        for (const value of new Set(rules.search(keys))) {
-            const others = value === null ? undefined : byValue.get(value);
-            if (!others || others.length > MAX_SHARED) {
+        work(item);
+    }
+}
+
+async function findPairs<T>(records: Map<string, T>, rules: Rules<T>): Promise<FoundPair[]> {
+    const index = new MatchIndex(records, rules);
+    const pairs: FoundPair[] = [];
+    const compared = new Set<string>();
+    await inSteps(records, ([id, keys]) => {
+        for (const other of index.candidates(keys)) {
+            const both = pairKey(id, other);
+            if (other === id || compared.has(both)) {
                 continue;
             }
-            for (const other of others) {
-                const both = pairKey(id, other);
-                if (other === id || compared.has(both)) {
-                    continue;
-                }
-                compared.add(both);
-                const match = rules.compare(keys, records.get(other)!);
-                if (match.score >= POSSIBLE_SCORE) {
-                    pairs.push({ ids: id < other ? [id, other] : [other, id], match });
-                }
+            compared.add(both);
+            const match = rules.compare(keys, records.get(other)!);
+            if (match.score >= POSSIBLE_SCORE) {
+                pairs.push({ ids: id < other ? [id, other] : [other, id], match });
             }
         }
-    }
+    });
     return pairs;
 }
 

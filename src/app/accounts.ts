@@ -1,13 +1,15 @@
 /** Lists of accounts and people, and changes to accounts: nest, new owner, delete. */
+import { makeCsv } from '../rules/csv.ts';
 import { GRADES } from '../rules/grades.ts';
+import { findLoads, type Created } from '../rules/loads.ts';
 import { pairKey } from '../rules/pairs.ts';
 import { UserError } from '../salesforce/errors.ts';
-import type { SaveResult } from '../salesforce/types.ts';
+import type { SaveResult, SObject } from '../salesforce/types.ts';
 import { checkIds, type App } from './app.ts';
 import { countLinks } from './records.ts';
 import { refreshRecords } from './scan.ts';
 import type { Row } from './store.ts';
-import type { AccountFilters, AccountRow, ActionResult, Choice, Page, PersonRow } from './types.ts';
+import type { AccountFilters, AccountRow, ActionResult, Choice, LoadRow, Page, PersonRow, SourceRow } from './types.ts';
 import { toText } from './values.ts';
 
 export const PAGE_SIZE = 50;
@@ -24,6 +26,16 @@ const ORDERS = {
 };
 
 export const daysAgo = (days: number) => new Date(Date.now() - days * DAY).toISOString();
+
+/** In the filter, this stands for accounts with an empty Account Source field. */
+const NO_SOURCE = '-';
+
+/** The accounts that are likely copies of an older account, and that nobody decided about yet. */
+const COPIES = `
+    SELECT CASE WHEN f.created > s.created THEN f.id ELSE s.id END AS id
+    FROM pairs p JOIN accounts f ON f.id = p.first_id JOIN accounts s ON s.id = p.second_id
+    WHERE p.object_name = 'Account' AND p.strength = 'Likely' AND p.is_family = 0 AND p.status IN ('Open', 'Later')`;
+const TOTALS = "COUNT(*) AS total, SUM(letter IN ('D', 'F')) AS poor, AVG(score) AS score, SUM(id IN copies) AS copies";
 
 const SELECT = `
     SELECT a.*, o.name AS owner, o.is_active AS owner_is_active, c.name AS creator
@@ -55,6 +67,12 @@ function conditions(filters: AccountFilters): { where: string; values: (string |
     }
     if (filters.inactiveOwner) {
         add('o.is_active = 0');
+    }
+    if (filters.from && filters.to) {
+        add('a.created BETWEEN ? AND ?', filters.from, filters.to);
+    }
+    if (filters.source) {
+        add("IFNULL(a.source, ?) = ?", NO_SOURCE, filters.source);
     }
     return { where: parts.length === 0 ? '' : ` WHERE ${parts.join(' AND ')}`, values };
 }
@@ -90,30 +108,24 @@ export function exportAccounts(app: App, filters: AccountFilters): string {
     const order = ORDERS[filters.order ?? 'worst'] ?? ORDERS.worst;
     const rows = app.store.all(`${SELECT}${where} ORDER BY ${order}`, ...values);
     const lines = rows.map((row) => [
-        row.name, row.letter, row.score, row.missing, row.website, row.city, row.owner, row.creator, row.created.slice(0, 10),
+        row.name, row.letter, row.score, row.missing, row.website, row.city, row.owner, row.creator, row.source, row.created.slice(0, 10),
         row.contacts, row.opportunities, `${app.instanceUrl}/${row.id}`
     ]);
     const header = [
-        'Account', 'Grade', 'Score', 'Missing', 'Website', 'Location', 'Owner', 'Created by', 'Created', 'Contacts', 'Opportunities', 'Link'
+        'Account', 'Grade', 'Score', 'Missing', 'Website', 'Location', 'Owner', 'Created by', 'Source', 'Created', 'Contacts', 'Opportunities', 'Link'
     ];
-    return `\uFEFF${[header, ...lines].map((line) => line.map(csvCell).join(',')).join('\r\n')}\r\n`;
-}
-
-/** A spreadsheet runs a cell that starts with one of these marks as a formula. The quotation mark stops this. */
-export function csvCell(value: unknown): string {
-    const text = String(value ?? '');
-    const safe = typeof value === 'string' && /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
-    return /[",\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
+    return makeCsv([header, ...lines]);
 }
 
 export function listPeople(app: App, days: number | null): PersonRow[] {
     const since = days ? daysAgo(days) : '';
     return app.store.all(`
-        SELECT u.id, u.name, u.is_active, IFNULL(c.total, 0) AS created, IFNULL(c.poor, 0) AS created_poor, c.score AS created_score,
+        WITH copies AS MATERIALIZED (${COPIES})
+        SELECT u.id, u.name, u.is_active, IFNULL(c.total, 0) AS created, IFNULL(c.poor, 0) AS created_poor, IFNULL(c.copies, 0) AS created_copies, c.score AS created_score,
             IFNULL(o.total, 0) AS owned, IFNULL(o.poor, 0) AS owned_poor
         FROM users u
         LEFT JOIN (
-            SELECT creator_id, COUNT(*) AS total, SUM(letter IN ('D', 'F')) AS poor, AVG(score) AS score
+            SELECT creator_id, ${TOTALS}
             FROM accounts WHERE created >= ? GROUP BY creator_id
         ) c ON c.creator_id = u.id
         LEFT JOIN (
@@ -127,10 +139,39 @@ export function listPeople(app: App, days: number | null): PersonRow[] {
         isActive: row.is_active === 1,
         created: row.created,
         createdPoor: row.created_poor,
+        createdCopies: row.created_copies,
         createdScore: row.created_score === null ? null : Math.round(row.created_score),
         owned: row.owned,
         ownedPoor: row.owned_poor
     }));
+}
+
+/** Finds accounts that one user created faster than a person can type them. */
+export function listLoads(app: App, days: number | null): LoadRow[] {
+    const rows = app.store.all(`
+        WITH copies AS MATERIALIZED (${COPIES})
+        SELECT a.creator_id AS creatorId, a.created, a.score, a.letter IN ('D', 'F') AS is_poor, a.id IN copies AS is_copy, u.name
+        FROM accounts a LEFT JOIN users u ON u.id = a.creator_id
+        WHERE a.created >= ? AND a.creator_id IS NOT NULL ORDER BY a.creator_id, a.created`, days ? daysAgo(days) : ''
+    ) as (Row & Created)[];
+    return findLoads(rows).map(({ creatorId, from, to, records }) => ({
+        creatorId,
+        creator: records[0]!.name,
+        from,
+        to,
+        accounts: records.length,
+        poor: records.filter((row) => row.is_poor).length,
+        copies: records.filter((row) => row.is_copy).length,
+        score: Math.round(records.reduce((sum, row) => sum + row.score, 0) / records.length)
+    })).sort((a, b) => b.from.localeCompare(a.from));
+}
+
+/** Groups the accounts by the Account Source field of Salesforce. */
+export function listSources(app: App, days: number | null): SourceRow[] {
+    return app.store.all(`
+        WITH copies AS MATERIALIZED (${COPIES})
+        SELECT source, ${TOTALS} FROM accounts WHERE created >= ? GROUP BY source ORDER BY total DESC, source`, days ? daysAgo(days) : ''
+    ).map((row) => ({ source: row.source, accounts: row.total, poor: row.poor, copies: row.copies, score: Math.round(row.score) }));
 }
 
 /** Lists the people who can own an account. */
@@ -140,6 +181,22 @@ export function listOwners(app: App): Choice[] {
 
 const failuresIn = (results: SaveResult[], names: string[]) =>
     results.flatMap((result, i) => (result.success ? [] : [`${names[i]}: ${result.errors[0]?.message ?? 'Salesforce did not save it.'}`]));
+
+/** Makes sure that the parent is not the account itself, and not below it. */
+export async function checkParent(app: App, childId: string, parentId: string): Promise<void> {
+    checkIds('Account', [parentId], 1);
+    let above: string | null = parentId;
+    for (let level = 0; above !== null; level++) {
+        if (above === childId) {
+            throw new UserError('This parent is the account itself, or it is already under the account. An account cannot be its own parent.');
+        }
+        if (level === MAX_LEVELS) {
+            throw new UserError('This account hierarchy has too many levels to check.');
+        }
+        const [next]: (SObject | null)[] = await app.client.retrieve('Account', [above], ['ParentId']);
+        above = toText(next?.ParentId);
+    }
+}
 
 /**
  * Puts one account under a different account.
@@ -155,17 +212,7 @@ export function nestAccount(app: App, childId: string, parentId: string, current
         if (toText(child.ParentId) !== currentParentId) {
             throw new UserError('The parent changed after you opened this page. Load it again.');
         }
-        let above = toText(parent.ParentId);
-        for (let level = 0; above !== null; level++) {
-            if (above === childId) {
-                throw new UserError(`${parent.Name} is already under ${child.Name}. An account cannot be its own parent.`);
-            }
-            if (level === MAX_LEVELS) {
-                throw new UserError('This account hierarchy has too many levels to check.');
-            }
-            const [next] = await app.client.retrieve('Account', [above], ['ParentId']);
-            above = toText(next?.ParentId);
-        }
+        await checkParent(app, childId, parentId);
         const failures = failuresIn(await app.client.update('Account', [{ Id: childId, ParentId: parentId }], true), [String(child.Name)]);
         if (failures.length > 0) {
             throw new UserError(failures[0]);

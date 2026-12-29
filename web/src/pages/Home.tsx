@@ -1,5 +1,5 @@
 import { call } from '../api.ts';
-import { ageOf, linkTo, plural, useAction, useSummary } from '../hooks.ts';
+import { ageOf, linkTo, nameOfObject, plural, useAction, useSummary } from '../hooks.ts';
 import { LETTERS, Message } from '../ui.tsx';
 
 export function Home() {
@@ -11,9 +11,17 @@ export function Home() {
         await reload();
     });
     const poor = grades.D + grades.F;
+    const exact = (['Account', 'Contact', 'Lead'] as const).map((objectName) => ({
+        count: summary.exactPairs[objectName], one: `pair of ${nameOfObject(objectName)}s is an exact match`, many: `pairs of ${nameOfObject(objectName)}s are exact matches`,
+        link: linkTo(`exact/${objectName}`), action: 'Approve together'
+    }));
     const tasks = [
+        ...exact,
         { count: summary.likelyAccounts, one: 'pair of accounts is a likely duplicate', many: 'pairs of accounts are likely duplicates', link: linkTo('duplicates/Account', { strength: 'Likely' }), action: 'Compare' },
         { count: summary.likelyContacts, one: 'pair of contacts is a likely duplicate', many: 'pairs of contacts are likely duplicates', link: linkTo('duplicates/Contact', { strength: 'Likely' }), action: 'Compare' },
+        { count: summary.likelyLeads, one: 'pair of leads is a likely duplicate', many: 'pairs of leads are likely duplicates', link: linkTo('duplicates/Lead', { strength: 'Likely' }), action: 'Compare' },
+        { count: summary.leadMatches, one: 'lead likely belongs to a contact or an account', many: 'leads likely belong to a contact or an account', link: linkTo('duplicates/LeadMatch', { strength: 'Likely' }), action: 'Open the list' },
+        { count: summary.formats, one: 'value has more than one spelling', many: 'values have more than one spelling', link: linkTo('formats'), action: 'Open the list' },
         { count: summary.toApprove, one: 'account has research to approve', many: 'accounts have research to approve', link: linkTo('research'), action: 'Read' },
         { count: poor, one: 'account has a grade of D or F', many: 'accounts have a grade of D or F', link: linkTo('accounts', { grade: 'D,F' }), action: 'Open the list' },
         { count: summary.newAccounts7, one: 'account is new in the last 7 days', many: 'accounts are new in the last 7 days', link: linkTo('accounts', { days: 7, order: 'newest' }), action: 'Open the list' },
@@ -36,7 +44,7 @@ export function Home() {
             )}
             {(action.error || scan?.error) && <Message>The scan did not finish. {action.error ?? scan?.error}</Message>}
             {!summary.lastScan && !scan?.isRunning && (
-                <Message kind="info">Start with a scan. It reads accounts, contacts, opportunities and users, and it changes nothing in Salesforce.</Message>
+                <Message kind="info">Start with a scan. It reads accounts, contacts, leads, opportunities and users, and it changes nothing in Salesforce.</Message>
             )}
             {!summary.changesEnabled && summary.lastScan && (
                 <Message kind="info">You can look at everything, but changes are turned off for this org. <a href="#/setup">Turn them on in Setup</a></Message>

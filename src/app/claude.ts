@@ -37,7 +37,8 @@ const FIELD_RULES = {
     state: 'the state, province or region of the headquarters',
     country: 'the country of the headquarters',
     linkedin: 'the address of the LinkedIn company page',
-    revenue: 'the annual revenue as a whole number with digits only. Put the three-letter currency code in currency. Use this only if the source states the revenue. Never estimate it'
+    revenue: 'the annual revenue as a whole number with digits only. Put the three-letter currency code in currency. Use this only if the source states the revenue. Never estimate it',
+    parent: 'the name of the company that owns this company. Use this only if the source says that this company is a subsidiary, a division or a brand of the other company. An investor or a partner is not a parent'
 };
 
 export type ResearchKey = keyof typeof FIELD_RULES;

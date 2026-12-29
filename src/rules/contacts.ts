@@ -67,7 +67,7 @@ export function contactKeys(source: ContactText): ContactKeys {
 /** Compares two contacts and gives points for each piece of evidence. */
 export function compareContacts(a: ContactKeys, b: ContactKeys): Match {
     const match = new Match();
-    addEmailEvidence(match, a, b);
+    const hasSameEmail = addEmailEvidence(match, a, b);
     if (a.linkedIn !== null && a.linkedIn === b.linkedIn) {
         match.add(90, 'Same LinkedIn profile');
     }
@@ -91,15 +91,17 @@ export function compareContacts(a: ContactKeys, b: ContactKeys): Match {
     } else if (level > 0 && hasSamePhone) {
         match.add(level === 2 ? 60 : 45, level === 2 ? 'Same name and phone number on different accounts' : 'Similar names and the same phone number on different accounts');
     }
+    match.isExact = hasSameEmail && level === 2 && isSameAccount;
     return match.finish();
 }
 
-function addEmailEvidence(match: Match, a: ContactKeys, b: ContactKeys): void {
+/** Returns true if the two contacts have the same personal address. */
+function addEmailEvidence(match: Match, a: ContactKeys, b: ContactKeys): boolean {
     const personal = (keys: ContactKeys) => keys.emails.filter((email) => !isSharedMailbox(email));
     const same = personal(a).find((email) => b.emails.includes(email));
     if (same !== undefined) {
         match.add(90, `Same email: ${same}`);
-        return;
+        return true;
     }
     for (const first of personal(a)) {
         for (const second of personal(b)) {
@@ -107,15 +109,16 @@ function addEmailEvidence(match: Match, a: ContactKeys, b: ContactKeys): void {
             const secondKey = withoutTag(second);
             if (firstKey === secondKey) {
                 match.add(80, `Same email without the +tag: ${firstKey}`);
-                return;
+                return false;
             }
             const sameDomain = firstKey.split('@')[1] === secondKey.split('@')[1];
             if (sameDomain && nameLevel(a, b) > 0 && editDistance(firstKey, secondKey, 2) <= 2) {
                 match.add(45, `Almost the same email: ${first} and ${second}`);
-                return;
+                return false;
             }
         }
     }
+    return false;
 }
 
 /** Returns 2 for the same name, 1 for a related name, and 0 for different names. */

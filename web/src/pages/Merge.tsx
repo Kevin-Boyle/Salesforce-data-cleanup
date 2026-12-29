@@ -5,7 +5,7 @@ import {
     type FieldGroup, type MergeModel
 } from '../../../src/rules/merge.ts';
 import { call } from '../api.ts';
-import { goTo, linkTo, plural, useAction, useLoad, useSummary, type Route } from '../hooks.ts';
+import { goTo, linkTo, nameOfObject, plural, toObjectName, useAction, useLoad, useSummary, type Route } from '../hooks.ts';
 import { Dialog, Loading, Message, Notes, RecordLink, RecordPicker } from '../ui.tsx';
 import { FieldEditor } from './FieldEditor.tsx';
 import { LinkedRecords } from './LinkedRecords.tsx';
@@ -15,13 +15,13 @@ const GROUPS: { name: FieldGroup; label: string }[] = [
 ];
 
 export function Merge({ route }: { route: Route }) {
-    const objectName: ObjectName = route.path[1] === 'Contact' ? 'Contact' : 'Account';
+    const objectName: ObjectName = toObjectName(route.path[1]);
     const ids = (route.path[2] ?? '').split(',').filter(Boolean);
     const { data, error, isLoading, reload } = useLoad(() => call('openRecords', objectName, ids), []);
     return (
         <>
             <div className="heading">
-                <h1>Merge {objectName === 'Account' ? 'accounts' : 'contacts'}</h1>
+                <h1>Merge {nameOfObject(objectName)}s</h1>
                 <a href={linkTo(`duplicates/${objectName}`)}>Back to duplicates</a>
             </div>
             {error && <Message>{error} <button type="button" onClick={() => void reload()}>Load the records again</button></Message>}

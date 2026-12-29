@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, test } from 'node:test';
-import { deleteAccounts, exportAccounts, csvCell, listAccounts, listPeople, nestAccount, reassignAccounts } from '../src/app/accounts.ts';
+import { deleteAccounts, exportAccounts, listAccounts, listPeople, nestAccount, reassignAccounts } from '../src/app/accounts.ts';
 import { closeUnfinished, mergeRecords } from '../src/app/merge.ts';
 import { decidePair, findRecords, listPairs } from '../src/app/pairs.ts';
 import { countLinks, readLinkedRecords } from '../src/app/records.ts';
 import { restoreChange } from '../src/app/restore.ts';
 import { runScan } from '../src/app/scan.ts';
 import type { MergeRequest } from '../src/app/types.ts';
+import { csvCell } from '../src/rules/csv.ts';
 import { find, idOf, requestLikePage, rowsOf, startWorld, stateOf, type World } from './helpers.ts';
 
 let world: World;

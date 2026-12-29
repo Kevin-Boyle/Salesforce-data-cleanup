@@ -19,9 +19,12 @@ The tests use a simulated Salesforce. It was written from the Salesforce documen
 - [ ] A merge with several thousand linked records finishes in time.
 - [ ] A person can change a record between the last check and the merge. The time is short, but the app cannot remove it.
 
+- [ ] The merge of two leads, and the values and linked records after it.
+- [ ] Many merges one after the other from the list of exact matches: the time, and the number of API requests.
+
 ## Restore
 
-- [ ] Undelete brings back a merged account and a merged contact.
+- [ ] Undelete brings back a merged account, a merged contact and a merged lead.
 - [ ] The app moves the linked records back to the restored record. Files, and some other types, stay on the surviving record. The app shows a note for each.
 - [ ] A restore after someone changed the surviving record keeps that later change.
 
@@ -34,12 +37,22 @@ The tests use a simulated Salesforce. It was written from the Salesforce documen
 - [ ] The time and the number of API requests for a full org. The simulated scan of 13,000 accounts and 39,000 contacts used 149 requests and 7 seconds, with an invented delay of 50 ms for each request.
 - [ ] An org with field-level security that hides some fields from the user.
 
+- [ ] An org with many leads: the time to read and compare them.
+- [ ] Integrations that create accounts slowly. The app finds an import only if there is one minute or less between two accounts.
+
+## Formats
+
+- [ ] An org with validation rules, triggers or flows on addresses and phone numbers: the app shows the reason for each record that Salesforce refuses.
+- [ ] An org with the state and country lists turned on: the app shows no country or state on the Formats page.
+
 ## Quality of the results
 
+- [ ] The rules for exact matches: label some of these pairs before you approve many together.
 - [ ] The points for matching. They are a judgment and are not measured against pairs that a person labelled. Label about 200 real pairs, then adjust the points.
 - [ ] The weights for the grades. They are also a judgment.
 
 ## Research
 
 - [ ] The accuracy of the values from Claude, for real companies.
+- [ ] The parent company: Claude does not name an investor or a partner as the parent.
 - [ ] The cost for each account. The app calculates it from list prices, and stops at the spending limit.

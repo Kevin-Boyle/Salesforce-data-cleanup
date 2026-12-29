@@ -8,12 +8,16 @@
     const special = {
         summary: (data) => ({ ...data['summary []'], lastScan: new Date().toISOString() }),
         listAccounts: (data, [filters]) => {
-            const all = data[`listAccounts ${JSON.stringify([{ ...filters, grade: '', search: '', inactiveOwner: false, page: 0 }])}`];
+            const all = data[`accounts ${JSON.stringify([filters.ownerId ?? '', filters.creatorId ?? '', filters.source ?? '', filters.createdDays ?? null, filters.order ?? 'worst'])}`];
             const rows = all.rows.filter((row) => (!filters.grade || filters.grade.split(',').includes(row.grade)) && (!filters.inactiveOwner || !row.ownerIsActive)
+                && (!filters.from || (row.created >= filters.from && row.created <= filters.to))
                 && (has(row.name, filters.search) || has(row.website, filters.search)));
             return { total: rows.length, rows };
         },
         listPairs: (data, [filters]) => {
+            if (filters.exactOnly) {
+                return data[`listPairs ${JSON.stringify([filters])}`];
+            }
             const all = data[`listPairs ${JSON.stringify([{ ...filters, search: '', page: 0 }])}`];
             const rows = all.rows.filter((pair) => has(JSON.stringify(pair), filters.search));
             return { ...all, total: rows.length, rows };
@@ -48,6 +52,9 @@
         }
         const values = JSON.parse(options.body);
         const data = await recorded;
+        if (name === 'checkRows') {
+            return new Response(JSON.stringify({ error: 'The preview cannot compare new records. The app does this when you run it on your computer.' }), { status: 400 });
+        }
         const answer = special[name] ? special[name](data, values) : data[`${name} ${JSON.stringify(values)}`];
         return answer === undefined
             ? new Response(JSON.stringify({ error: NO_CHANGE }), { status: 400 })

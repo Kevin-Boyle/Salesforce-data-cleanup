@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import type { Api } from '../src/app/api.ts';
 import { AppServer } from '../src/app/server.ts';
-import { Store } from '../src/app/store.ts';
+import { Store, UPGRADES } from '../src/app/store.ts';
 import { UserError } from '../src/salesforce/errors.ts';
 
 const folder = mkdtempSync(join(tmpdir(), 'cleanup-'));
@@ -97,29 +97,33 @@ test('the data file is private, and it keeps the data', () => {
     again.close();
 });
 
-test('the data file of an older version gets the new tables and keeps its data', () => {
-    const file = join(folder, 'data', 'old.sqlite');
-    const first = new Store(file);
-    first.saveSettings({ ...first.settings(), activeDays: 45 });
-    first.addLog('Merge', 'Completed', 'Account', null, 'Merge A into B', 'Robin', { notes: [] });
-    first.close();
-    // Make the file the same as a file of version 1.
+for (const version of [1, 2]) test(`the data file of version ${version} gets the new tables and keeps its data`, () => {
+    const file = join(folder, 'data', `old-${version}.sqlite`);
+    mkdirSync(join(folder, 'data'), { recursive: true });
+    // Make the file with the steps that the old version had.
     const old = new DatabaseSync(file);
-    old.exec('ALTER TABLE log DROP COLUMN restore_ended; PRAGMA user_version = 1;');
+    old.exec(`${UPGRADES.slice(0, version).join('')} PRAGMA user_version = ${version};
+        INSERT INTO settings (name, value) VALUES ('activeDays', '45');
+        INSERT INTO accounts (id, name, created, score, letter, missing, contacts, opportunities) VALUES ('001', 'Old account', '2026-01-01T00:00:00.000Z', 10, 'F', '', 0, 0);
+        INSERT INTO pairs (id, object_name, first_id, second_id, score, strength, reasons, is_family, status) VALUES ('p', 'Account', '001', '002', 90, 'Likely', 'Same name', 0, 'Dismissed');
+        INSERT INTO log (at, person, action, object_name, summary, status, details) VALUES ('2026-01-01T00:00:00.000Z', 'Robin', 'Merge', 'Account', 'Merge A into B', 'Completed', '{"notes":[]}');`);
     old.close();
 
     const store = new Store(file);
     assert.equal(store.settings().activeDays, 45);
     const entry = store.one('SELECT summary, restore_ended FROM log')!;
     assert.deepEqual([entry.summary, entry.restore_ended], ['Merge A into B', 0]);
+    assert.deepEqual({ ...store.one('SELECT status, is_exact, found FROM pairs')! }, { status: 'Dismissed', is_exact: 0, found: '' });
+    assert.equal(store.one('SELECT source FROM accounts')!.source, null);
+    assert.equal(store.lastReport, null);
     store.close();
     // The copy has the data from before the upgrade.
-    assert.equal(existsSync(`${file}.version-1`), true);
-    const copy = new DatabaseSync(`${file}.version-1`);
-    assert.equal(copy.prepare('PRAGMA user_version').get()!.user_version, 1);
+    assert.equal(existsSync(`${file}.version-${version}`), true);
+    const copy = new DatabaseSync(`${file}.version-${version}`);
+    assert.equal(copy.prepare('PRAGMA user_version').get()!.user_version, version);
     copy.close();
     if (process.platform !== 'win32') {
-        assert.equal(statSync(`${file}.version-1`).mode & 0o777, 0o600);
+        assert.equal(statSync(`${file}.version-${version}`).mode & 0o777, 0o600);
     }
 });
 

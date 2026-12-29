@@ -2,7 +2,10 @@ import { useEffect, type ReactNode } from 'react';
 import { call } from './api.ts';
 import { SummaryContext, useLoad, useRoute, type Route } from './hooks.ts';
 import { Accounts } from './pages/Accounts.tsx';
+import { Check } from './pages/Check.tsx';
 import { Duplicates } from './pages/Duplicates.tsx';
+import { Exact } from './pages/Exact.tsx';
+import { Formats } from './pages/Formats.tsx';
 import { Home } from './pages/Home.tsx';
 import { Log } from './pages/Log.tsx';
 import { Merge } from './pages/Merge.tsx';
@@ -14,9 +17,11 @@ import { Loading, Message } from './ui.tsx';
 const PAGES: { name: string; label: string; show: (route: Route) => ReactNode }[] = [
     { name: '', label: 'Home', show: () => <Home /> },
     { name: 'duplicates', label: 'Duplicates', show: (route) => <Duplicates route={route} /> },
+    { name: 'check', label: 'Check new records', show: () => <Check /> },
     { name: 'accounts', label: 'Accounts', show: (route) => <Accounts route={route} /> },
+    { name: 'formats', label: 'Formats', show: () => <Formats /> },
     { name: 'research', label: 'Research', show: (route) => <Research route={route} /> },
-    { name: 'people', label: 'People', show: (route) => <People route={route} /> },
+    { name: 'people', label: 'People and sources', show: (route) => <People route={route} /> },
     { name: 'log', label: 'Change log', show: (route) => <Log route={route} /> },
     { name: 'setup', label: 'Setup', show: () => <Setup /> }
 ];
@@ -38,11 +43,11 @@ export function App() {
     if (!summary) {
         return <main className="alone">{error ? <Message>{error}</Message> : <Loading />}</main>;
     }
-    const current = name === 'merge' ? 'duplicates' : name;
+    const current = name === 'merge' || name === 'exact' ? 'duplicates' : name;
     const page = PAGES.find((item) => item.name === current) ?? PAGES[0]!;
     const { org } = summary;
     const place = org.isDemo ? 'Sample data' : org.isSandbox ? 'Sandbox' : 'Production';
-    const counts: Record<string, number> = { duplicates: summary.likelyAccounts + summary.likelyContacts, research: summary.toApprove };
+    const counts: Record<string, number> = { duplicates: summary.likelyAccounts + summary.likelyContacts + summary.likelyLeads, research: summary.toApprove };
     return (
         <SummaryContext value={{ summary, reload }}>
             <header className="side">
@@ -64,7 +69,7 @@ export function App() {
             </header>
             <main>
                 {error && <Message>{error}</Message>}
-                {name === 'merge' ? <Merge key={route.path.join('/')} route={route} /> : page.show(route)}
+                {name === 'merge' ? <Merge key={route.path.join('/')} route={route} /> : name === 'exact' ? <Exact key={route.path.join('/')} route={route} /> : page.show(route)}
             </main>
         </SummaryContext>
     );

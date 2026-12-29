@@ -1,7 +1,7 @@
 /** Uses the pages in a browser with the sample data, as a person does. Run "npm run build" first. */
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 
@@ -48,7 +48,7 @@ async function picture(name: string): Promise<void> {
 
 try {
     await page.goto(url);
-    await see('pair of accounts is a likely duplicate');
+    await see('pairs of accounts are likely duplicates');
     assert.equal(page.url().includes('key='), false);
     await picture('1-home');
     await button('Scan now').click();
@@ -131,6 +131,67 @@ try {
     await page.getByRole('dialog').getByRole('button', { name: 'Put back' }).click();
     await see('The change is put back.');
     await picture('10-log');
+
+    // Approve exact pairs together. The pair with two different numbers of employees starts without a check mark.
+    await open('Duplicates');
+    await button('Accounts').click();
+    await page.getByRole('link', { name: 'Look at them together and approve them' }).click();
+    await see('Pebblecrest Dairy, Inc.');
+    assert.equal(await page.getByRole('checkbox', { name: 'Merge Vellum Paper Works, Inc. into Vellum Paper Works' }).isChecked(), false);
+    assert.equal(await page.getByRole('checkbox', { name: 'Merge Pebblecrest Dairy, Inc. into Pebblecrest Dairy' }).isChecked(), true);
+    await picture('12-exact');
+    await button(/^Merge \d pairs$/).click();
+    await see(/merges are done/);
+    await page.getByRole('row', { name: /Pebblecrest/ }).getByText('Merged', { exact: true }).waitFor();
+    await picture('13-exact-done');
+
+    await open('Duplicates');
+    await button('Leads').click();
+    await see('Milo Trent');
+    await page.getByRole('link', { name: 'Compare and merge' }).click();
+    await page.getByRole('heading', { level: 1, name: 'Merge leads' }).waitFor();
+    await button('Merge').click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Merge' }).click();
+    await see(/is merged into/);
+    await open('Duplicates');
+    await button('Leads you already know').click();
+    await see('Noor Sato');
+    await picture('14-lead-matches');
+    await page.getByRole('listitem').filter({ hasText: 'Noor' }).first().getByRole('button', { name: 'Not a match' }).click();
+
+    await open('Check new records');
+    await page.getByRole('textbox', { name: 'Company' }).fill('Saltmarsh Robotics Ltd');
+    await button('Check').click();
+    await see(/in Salesforce already/);
+    const rows = ['Company,Website,Note', 'Saltmarsh Robotics,saltmarsh.example,known', 'Osprey Optics,ospreyoptics.example,new', '"Osprey Optics, Inc",www.ospreyoptics.example,new'];
+    await page.getByLabel('File to check').setInputFiles({ name: 'trade-show.csv', mimeType: 'text/csv', buffer: Buffer.from(rows.join('\n')) });
+    await button('Check 3 rows').click();
+    await see('Likely the same as row 3');
+    await picture('15-check');
+    const [newRows] = await Promise.all([page.waitForEvent('download'), button('Save only the 1 new row').click()]);
+    assert.equal(readFileSync(await newRows.path(), 'utf8'), '\uFEFFCompany,Website,Note\r\nOsprey Optics,ospreyoptics.example,new\r\n');
+    await button('People').click();
+    await page.getByRole('textbox', { name: 'Email' }).fill('kruiz@northwindturbines.example');
+    await button('Check').click();
+    await see(/This person is .* in Salesforce already/);
+
+    await open('People and sources');
+    await button('Imports').click();
+    await page.getByRole('row', { name: /Jo Castell/ }).getByRole('link', { name: '12' }).first().click();
+    await see('Accounts that came together from');
+    await see('12 accounts');
+    await open('People and sources');
+    await button('Source field').click();
+    await see('Purchased List');
+    await picture('16-sources');
+
+    await open('Formats');
+    const country = page.getByRole('row', { name: /^United States/ }).first();
+    await country.getByRole('combobox').selectOption('United States');
+    await picture('17-formats');
+    await country.getByRole('button', { name: /^Change \d+ records$/ }).click();
+    await see(/values are changed to United States/);
+
     await open('Setup');
     await button('Check the key').click();
     await see('The key works.');
@@ -140,7 +201,7 @@ try {
     await picture('11-setup');
 
     await page.setViewportSize({ width: 390, height: 844 });
-    for (const [i, name] of ['Home', 'Duplicates', 'Accounts', 'Research', 'People', 'Change log', 'Setup'].entries()) {
+    for (const [i, name] of ['Home', 'Duplicates', 'Check new records', 'Accounts', 'Formats', 'Research', 'People and sources', 'Change log', 'Setup'].entries()) {
         await open(name);
         await page.waitForTimeout(300);
         await picture(`phone-${i + 1}`);

@@ -8,15 +8,16 @@ import { join } from 'node:path';
 import Anthropic from '@anthropic-ai/sdk';
 import { createApi } from '../src/app/api.ts';
 import { ResearchRunner } from '../src/app/research.ts';
-import type { ObjectName, PairStatus } from '../src/app/types.ts';
+import type { ObjectName, PairKind, PairStatus } from '../src/app/types.ts';
 import { SimulatedClaude } from '../src/simulated/claude.ts';
+import { demoOrg } from '../src/simulated/data.ts';
 import { find, startWorld } from '../test/helpers.ts';
 
 const folder = process.argv[2];
 if (!folder) {
     throw new Error('Give the folder for the preview.');
 }
-const world = await startWorld();
+const world = await startWorld(demoOrg());
 const simulator = new SimulatedClaude();
 await simulator.start();
 const claude = () => new Anthropic({ apiKey: 'simulated', baseURL: simulator.url });
@@ -39,7 +40,7 @@ const record = async (name: string, values: unknown[]) => {
     answers[`${name} ${JSON.stringify(values)}`] = answer;
     return answer;
 };
-for (const name of ['summary', 'listRuns', 'listOwners', 'readSetup']) {
+for (const name of ['summary', 'listRuns', 'listOwners', 'readSetup', 'listFormats']) {
     await record(name, []);
 }
 await record('listLog', [0]);
@@ -47,14 +48,17 @@ await record('listResearch', [0]);
 const people = (await api.listPeople(null)).map((person) => person.id);
 for (const days of [null, 7, 30, 90]) {
     await record('listPeople', [days]);
+    await record('listLoads', [days]);
+    const sources = await record('listSources', [days]) as { source: string | null }[];
     for (const order of ['worst', 'best', 'newest', 'name'] as const) {
-        for (const [ownerId, creatorId] of [['', ''], ...people.flatMap((person) => [[person, ''], ['', person]])]) {
-            await record('listAccounts', [{ grade: '', search: '', ownerId, creatorId, createdDays: days, inactiveOwner: false, order, page: 0 }]);
+        const lists = [['', '', ''], ...people.flatMap((person) => [[person, '', ''], ['', person, '']]), ...sources.map((row) => ['', '', row.source ?? '-'])] as const;
+        for (const [ownerId, creatorId, source] of lists) {
+            answers[`accounts ${JSON.stringify([ownerId, creatorId, source, days, order])}`] = await api.listAccounts({ ownerId, creatorId, source, createdDays: days, order });
         }
     }
 }
 const relations = new Map<string, unknown[]>();
-for (const objectName of ['Account', 'Contact'] as ObjectName[]) {
+for (const objectName of ['Account', 'Contact', 'Lead'] as ObjectName[]) {
     const ids = [...world.org.table(objectName).rows.keys()];
     const { fields, records } = await api.openRecords(objectName, ids.slice(0, 1));
     answers[`fields ${objectName}`] = fields;
@@ -68,6 +72,9 @@ for (const objectName of ['Account', 'Contact'] as ObjectName[]) {
             }
         }
     }
+    await record('listPairs', [{ objectName, exactOnly: true }]);
+}
+for (const objectName of ['Account', 'Contact', 'Lead', 'LeadMatch'] as PairKind[]) {
     for (const status of ['Open', 'Later', 'Dismissed', 'Nested'] as PairStatus[]) {
         for (const strength of ['', 'Likely', 'Possible']) {
             await record('listPairs', [{ objectName, status, strength, search: '', page: 0 }]);
@@ -102,7 +109,7 @@ writeFileSync(join(folder, 'index.html'), `<!DOCTYPE html>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Data cleanup preview</title>
-    <meta name="claude:search" content="Clickable preview of an app that finds and merges duplicate Salesforce accounts and contacts, grades account data and reviews researched values. It uses invented sample data and does not save changes. Pages: Home, Duplicates, Accounts, Research, People, Change log and Setup.">
+    <meta name="claude:search" content="Clickable preview of an app that finds and merges duplicate Salesforce accounts, contacts and leads, checks new records, grades account data, corrects formats and reviews researched values. It uses invented sample data and does not save changes. Pages: Home, Duplicates, Check new records, Accounts, Formats, Research, People and sources, Change log and Setup.">
     <link rel="stylesheet" href="style.css">
 </head>
 <body>

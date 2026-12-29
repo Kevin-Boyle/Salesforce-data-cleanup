@@ -2,12 +2,12 @@
 import { field, lookup, locked, picklist, SimulatedOrg, type Row } from './org.ts';
 
 const address = (name: string) => [
-    field(`${name}Street`, `${name} Street`, 'textarea'),
-    field(`${name}City`, `${name} City`, 'string', { length: 40 }),
-    field(`${name}State`, `${name} State/Province`, 'string', { length: 80 }),
-    field(`${name}PostalCode`, `${name} Zip/Postal Code`, 'string', { length: 20 }),
-    field(`${name}Country`, `${name} Country`, 'string', { length: 80 }),
-    field(`${name}Address`, `${name} Address`, 'address', locked)
+    field(`${name}Street`, `${name} Street`.trim(), 'textarea'),
+    field(`${name}City`, `${name} City`.trim(), 'string', { length: 40 }),
+    field(`${name}State`, `${name} State/Province`.trim(), 'string', { length: 80 }),
+    field(`${name}PostalCode`, `${name} Zip/Postal Code`.trim(), 'string', { length: 20 }),
+    field(`${name}Country`, `${name} Country`.trim(), 'string', { length: 80 }),
+    field(`${name}Address`, `${name} Address`.trim(), 'address', locked)
 ];
 const owner = lookup('OwnerId', 'Owner ID', 'User', { nillable: false });
 
@@ -28,7 +28,7 @@ export function emptyOrg(name = 'Sample company'): { org: SimulatedOrg; users: s
         field('NumberOfEmployees', 'Employees', 'int'), field('AnnualRevenue', 'Annual Revenue', 'currency'),
         ...address('Billing'), field('Description', 'Account Description', 'textarea', { length: 32_000 }),
         lookup('ParentId', 'Parent Account ID', 'Account'), owner,
-        field('LastActivityDate', 'Last Activity', 'date', locked),
+        field('LastActivityDate', 'Last Activity', 'date', locked), picklist('AccountSource', 'Account Source', 'Web', 'Trade Show', 'Purchased List', 'Partner Referral'),
         lookup('MasterRecordId', 'Master Record ID', 'Account', locked),
         field('LinkedIn_Page__c', 'LinkedIn Page', 'url'), field('Region_Notes__c', 'Region Notes', 'string'),
         field('Renewal_Date__c', 'Renewal Date', 'date')
@@ -41,6 +41,14 @@ export function emptyOrg(name = 'Sample company'): { org: SimulatedOrg; users: s
         field('HasOptedOutOfEmail', 'Email Opt Out', 'boolean'), lookup('MasterRecordId', 'Master Record ID', 'Contact', locked),
         field('Personal_Email__c', 'Personal Email', 'email')
     ]);
+    org.addObject('Lead', 'Lead', 'Leads', '00Q', [
+        field('Name', 'Full Name', 'string', { ...locked, nameField: true }), field('FirstName', 'First Name', 'string', { length: 40 }),
+        field('LastName', 'Last Name', 'string', { length: 80, nillable: false }), field('Company', 'Company', 'string', { nillable: false }),
+        field('Email', 'Email', 'email'), field('Phone', 'Phone', 'phone'), field('Title', 'Title', 'string', { length: 128 }), field('Website', 'Website', 'url'),
+        ...address(''), picklist('LeadSource', 'Lead Source', 'Web', 'Trade Show', 'Purchased List', 'Partner Referral'),
+        picklist('Status', 'Lead Status', 'Open', 'Working', 'Closed'), owner, field('HasOptedOutOfEmail', 'Email Opt Out', 'boolean'),
+        field('IsConverted', 'Converted', 'boolean', locked), lookup('MasterRecordId', 'Master Record ID', 'Lead', locked)
+    ]);
     org.addObject('Opportunity', 'Opportunity', 'Opportunities', '006', [
         field('Name', 'Name', 'string', { nameField: true, nillable: false }), lookup('AccountId', 'Account ID', 'Account'),
         field('IsClosed', 'Closed', 'boolean', locked), owner
@@ -51,7 +59,7 @@ export function emptyOrg(name = 'Sample company'): { org: SimulatedOrg; users: s
     ]);
     org.addObject('Task', 'Task', 'Tasks', '00T', [
         field('Subject', 'Subject', 'string', { nameField: true }),
-        field('WhoId', 'Name ID', 'reference', { referenceTo: ['Contact'] }), field('WhatId', 'Related To ID', 'reference', { referenceTo: ['Account', 'Opportunity'] }),
+        field('WhoId', 'Name ID', 'reference', { referenceTo: ['Contact', 'Lead'] }), field('WhatId', 'Related To ID', 'reference', { referenceTo: ['Account', 'Opportunity'] }),
         lookup('AccountId', 'Account ID', 'Account', locked)
     ]);
     org.addObject('AccountContactRelation', 'Account Contact Relationship', 'Account Contact Relationships', '07k', [
@@ -135,6 +143,44 @@ export function sampleOrg(): SimulatedOrg {
     org.add('ContentDocumentLink', { LinkedEntityId: wind2 }, 9);
     // One contact on both accounts. Salesforce does not merge the accounts until this is removed.
     org.add('AccountContactRelation', { AccountId: wind2, ContactId: kate, IsDirect: false, Roles: 'Decision Maker' }, 30);
+    return org;
+}
+
+/** Makes the org for the demonstration: the sample data, and more records for leads, imports, exact pairs and formats. */
+export function demoOrg(): SimulatedOrg {
+    const org = sampleOrg();
+    const [robin, sam, lee, jo] = [...org.table('User').rows.keys()] as [string, string, string, string];
+    const idOf = (name: string) => [...org.table('Account').rows.values()].find((row) => row.Name === name)!.Id as string;
+
+    // Exact pairs. The second one of each has less data.
+    const twins: [string, string, Row, Row][] = [
+        ['Pebblecrest Dairy', 'pebblecrest.example', { Industry: 'Retail', Type: 'Customer', BillingCity: 'Madison', BillingState: 'WI', BillingCountry: 'USA', Phone: '608-555-0111' }, {}],
+        ['Tannery Row Leather', 'tanneryrow.example', { Type: 'Customer', BillingCity: 'Portland', BillingState: 'Oregon', BillingCountry: 'United States', Phone: '(503) 555-0122' }, { NumberOfEmployees: 40 }],
+        ['Vellum Paper Works', 'vellumpaper.example', { Industry: 'Manufacturing', NumberOfEmployees: 210, BillingCity: 'Toronto', BillingState: 'ON', BillingCountry: 'Canada', Phone: '+1 416 555 0133' }, { NumberOfEmployees: 180 }]
+    ];
+    for (const [name, site, first, second] of twins) {
+        const old = org.add('Account', { Name: name, Website: `www.${site}`, OwnerId: sam, CreatedById: sam, ...first }, 500);
+        org.add('Contact', { FirstName: 'Iris', LastName: 'Quill', Email: `iris.quill@${site}`, AccountId: old, OwnerId: sam, CreatedById: sam }, 480);
+        org.add('Account', { Name: `${name}, Inc.`, Website: site, OwnerId: sam, CreatedById: lee, ...second }, 11);
+    }
+
+    // An import of a purchased list. All records have almost the same time.
+    const words = ['Alder', 'Birch', 'Clover', 'Dune', 'Ember', 'Fjord', 'Glade', 'Heath', 'Inlet', 'Jasper', 'Knoll', 'Lagoon'];
+    words.forEach((word, i) => org.add('Account', {
+        Name: `${word} Supply`, Website: i % 3 === 0 ? `${word.toLowerCase()}supply.example` : null, OwnerId: jo, CreatedById: jo, AccountSource: 'Purchased List',
+        BillingCity: 'Austin', BillingState: i % 2 ? 'TX' : 'Texas', BillingCountry: ['USA', 'U.S.', 'United States'][i % 3]!, Phone: i % 2 ? `512.555.01${i + 10}` : `(512) 555-01${i + 10}`
+    }, 9));
+    org.get(idOf('Meridian Oat Company'))!.AccountSource = 'Web';
+    org.get(idOf('Quillfeather Labs'))!.AccountSource = 'Trade Show';
+
+    const lead = (FirstName: string, LastName: string, Company: string, Email: string | null, age: number, more: Row = {}) =>
+        org.add('Lead', { FirstName, LastName, Company, Email, OwnerId: robin, CreatedById: jo, LeadSource: 'Trade Show', Status: 'Open', ...more }, age);
+    lead('Katherine', 'Ruiz', 'Northwind Turbines', 'kruiz@northwindturbines.example', 4);
+    lead('Noor', 'Sato', 'Harbor & Pine Logistics', 'noor.sato@harborpine.example', 4, { Title: 'Buyer' });
+    const first = lead('Milo', 'Trent', 'Copperline Audio', 'milo.trent@copperline.example', 60, { LeadSource: 'Web', Title: 'Owner', City: 'Austin', Country: 'USA' });
+    lead('Milo', 'Trent', 'Copperline Audio Inc', 'milo.trent@copperline.example', 4, { Phone: '512-555-0177', HasOptedOutOfEmail: true });
+    lead('Vera', 'Lindqvist', 'Birchwood Cycles', 'vera@birchwoodcycles.example', 4);
+    org.add('Task', { Subject: 'Send the brochure', WhoId: first }, 3);
     return org;
 }
 

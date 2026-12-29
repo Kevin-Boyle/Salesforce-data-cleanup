@@ -106,7 +106,7 @@ export class SimulatedOrg {
     }
 
     private setNames(table: Table, row: Row): void {
-        if (table.name === 'Contact') {
+        if (table.name === 'Contact' || table.name === 'Lead') {
             row.Name = [row.FirstName, row.LastName].filter(Boolean).join(' ');
         }
     }

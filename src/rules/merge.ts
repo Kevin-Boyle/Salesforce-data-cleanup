@@ -26,7 +26,8 @@ export interface FieldResult {
 const ADDRESS_PARTS = [
     'Street', 'City', 'State', 'PostalCode', 'Country', 'StateCode', 'CountryCode', 'Latitude', 'Longitude', 'GeocodeAccuracy'
 ];
-const ADDRESS_NAMES = ['Billing', 'Shipping', 'Mailing', 'Other'];
+/** The address of a lead has no word before the name of the part. */
+const ADDRESS_NAMES = ['Billing', 'Shipping', 'Mailing', 'Other', ''];
 
 /** If one of the records has an opt-out, the surviving record must keep it. */
 const OPT_OUT_FIELDS = ['HasOptedOutOfEmail', 'HasOptedOutOfFax', 'DoNotCall'];

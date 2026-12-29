@@ -188,3 +188,16 @@ dialog h2 { font-size: 18px; }
     .tasks a { grid-column: 2; }
     .total { margin-left: 0; }
 }
+
+/* Checks, exact pairs and formats */
+.kind { display: inline-block; margin-left: 8px; padding: 0 7px; border-radius: 4px; background: var(--tint); color: var(--accent); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.check-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0 16px; max-width: 980px; }
+.check-form .field { justify-items: stretch; }
+.check-form .field :is(input, select) { min-width: 0; width: 100%; }
+.check-form .buttons { grid-column: 1 / -1; justify-content: flex-start; margin: 0 0 14px; }
+.file-size { margin-top: 14px; }
+.matches li { padding: 3px 0; overflow-wrap: anywhere; }
+.strength-new, .status-completed { color: var(--good); }
+.exact { min-width: 860px; }
+.exact li { overflow-wrap: anywhere; }
+.formats { min-width: 720px; }

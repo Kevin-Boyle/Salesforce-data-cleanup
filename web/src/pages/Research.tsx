@@ -59,6 +59,7 @@ export function Research({ route }: { route: Route }) {
 function ReviewCard({ account, onDone }: { account: ResearchedAccount; onDone: () => Promise<void> }) {
     const { summary } = useSummary();
     const [chosen, setChosen] = useState<Record<number, string>>({});
+    const [picked, setPicked] = useState<Record<string, string>>({});
     const [skipped, setSkipped] = useState<Set<number>>(new Set());
     const action = useAction();
     const valueOf = (value: ResearchValue) => chosen[value.id] ?? value.value ?? '';
@@ -86,11 +87,12 @@ function ReviewCard({ account, onDone }: { account: ResearchedAccount; onDone: (
                                 <td><input type="checkbox" aria-label={`Save ${value.label}`} checked={isOn(value)} disabled={valueOf(value) === ''}
                                     onChange={(event) => { const next = new Set(skipped); if (event.target.checked) { next.delete(value.id); } else { next.add(value.id); } setSkipped(next); }} /></td>
                                 <th scope="row">{value.label}</th>
-                                <td>{value.current ?? <span className="blank">Empty</span>}</td>
+                                <td>{(value.current && (value.names[value.current] ?? value.current)) ?? <span className="blank">Empty</span>}</td>
                                 <td>
-                                    <FieldEditor field={{ label: `New value for ${value.label}`, type: value.type, choices: value.choices, maxLength: 0, lookupObject: null }} value={valueOf(value)}
-                                        onChange={(text) => setChosen({ ...chosen, [value.id]: text ?? '' })} />
-                                    {value.value === null && <p className="quiet">The source says {value.found}. Enter the value to save.</p>}
+                                    <FieldEditor field={{ label: `New value for ${value.label}`, type: value.type, choices: value.choices, maxLength: 0, lookupObject: value.lookupObject }} value={valueOf(value)}
+                                        onChange={(text, name) => { setChosen({ ...chosen, [value.id]: text ?? '' }); if (text && name) { setPicked({ ...picked, [text]: name }); } }} />
+                                    {value.lookupObject && valueOf(value) && <p>{picked[valueOf(value)] ?? value.names[valueOf(value)] ?? valueOf(value)}</p>}
+                                    {value.value === null && <p className="quiet">The source says {value.found}. {value.lookupObject ? 'The app found no account with this name. Look for the account, or leave this.' : 'Enter the value to save.'}</p>}
                                 </td>
                                 <td className="source">
                                     <q>{value.quote}</q>

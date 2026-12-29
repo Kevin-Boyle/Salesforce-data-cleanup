@@ -72,6 +72,28 @@ test('saves only approved values, refuses a value that changed, and can put the 
     assert.deepEqual([world.org.get(id)!.Industry, world.org.get(id)!.NumberOfEmployees], [null, null]);
 });
 
+test('parent company: looks for it only if the user asks, and saves an existing account', async () => {
+    const [id, parentId] = [idOf(world.org, 'Saltmarsh Robotics'), idOf(world.org, 'Harbor & Pine Logistics')];
+    const { accounts } = await research(['Saltmarsh Robotics']);
+    assert.equal(accounts[0]!.values.some((value) => value.fieldName === 'ParentId'), false);
+    assert.equal(JSON.stringify(claude.requests).includes('subsidiary'), false);
+
+    await runner.start([id], 5, true);
+    await runner.current;
+    const item = (await listResearch(world.app, 0)).rows.find((row) => row.values.some((value) => value.fieldName === 'ParentId'))!;
+    const parent = item.values.find((value) => value.fieldName === 'ParentId')!;
+    assert.deepEqual([parent.found, parent.value, parent.names[parentId]], ['Harbor and Pine Logistics', parentId, 'Harbor & Pine Logistics']);
+    // An account cannot be under itself, and also not under an account that is below it.
+    await assert.rejects(approveResearch(world.app, item.id, [{ valueId: parent.id, value: id, current: null }]), /cannot be its own parent/);
+    world.org.get(parentId)!.ParentId = id;
+    await assert.rejects(approveResearch(world.app, item.id, [{ valueId: parent.id, value: parentId, current: null }]), /cannot be its own parent/);
+    world.org.get(parentId)!.ParentId = null;
+    await approveResearch(world.app, item.id, [{ valueId: parent.id, value: parentId, current: null }]);
+    assert.equal(world.org.get(id)!.ParentId, parentId);
+    await restoreChange(world.app, 1);
+    assert.equal(world.org.get(id)!.ParentId, null);
+});
+
 test('plan: leaves out accounts that have a likely duplicate or no empty fields', async () => {
     const plan = await planResearch(world.app, ['Northwind Turbines', 'Quillfeather Labs'].map((name) => idOf(world.org, name)));
     assert.deepEqual([plan.accountIds, plan.notes], [[idOf(world.org, 'Quillfeather Labs')], ['Northwind Turbines has a likely duplicate. Merge it first.']]);
