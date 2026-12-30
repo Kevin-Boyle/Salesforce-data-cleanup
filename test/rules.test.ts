@@ -5,7 +5,8 @@ import { compareContacts, contactKeys } from '../src/rules/contacts.ts';
 import { companyDomain, emailDomain, mainWord } from '../src/rules/domains.ts';
 import { gradeAccount, letterFor, type GradeInput } from '../src/rules/grades.ts';
 import { cleanName, initialsOf, isNameInside, isVerySimilar } from '../src/rules/names.ts';
-import { findAccountPairs, findContactPairs, MAX_SHARED } from '../src/rules/pairs.ts';
+import { findAccountPairs, findContactPairs, groupsOf, MAX_SHARED } from '../src/rules/pairs.ts';
+import { countryCode, countryKey } from '../src/rules/places.ts';
 import { exactNumber, hasQuote, linkedInPage, pageKey } from '../src/rules/research.ts';
 import { removeAccents } from '../src/rules/text.ts';
 import { isPlaceholder } from '../src/rules/values.ts';
@@ -171,4 +172,59 @@ test('research: checks addresses, quotes, numbers and LinkedIn pages', () => {
     for (const url of ['https://www.linkedin.com/in/some-person', 'https://linkedin.com.example.org/company/acme', 'acme']) {
         assert.equal(linkedInPage(url), null, url);
     }
+});
+
+test('countries: gives one code to all names of a country', () => {
+    for (const name of ['USA', 'U.S.', 'us', 'United States', ' united states of america ', 'Vereinigte Staaten']) {
+        assert.equal(countryCode(name), 'US', name);
+    }
+    assert.equal(countryCode('Deutschland'), 'DE');
+    assert.equal(countryCode('Germany'), 'DE');
+    assert.equal(countryCode('UK'), 'GB');
+    assert.equal(countryCode('España'), 'ES');
+    assert.equal(countryCode('Türkiye'), countryCode('Turkey'));
+    for (const name of ['Narnia', 'n/a', '', null, 'EU', 'ZZ']) {
+        assert.equal(countryCode(name), null, String(name));
+    }
+    assert.equal(countryKey('Narnia '), 'narnia');
+    assert.equal(countryKey(' '), null);
+});
+
+test('accounts: two names of one country are the same country', () => {
+    const keys = (country: string) => accountKeys({ name: 'Acme', website: 'acme.com', city: 'Denver', country });
+    const same = compareAccounts(keys('United States'), keys('USA'));
+    assert.equal(same.reasons.includes('Same city and country'), true);
+    assert.equal(same.reasons.some((reason) => reason.includes('countries are different')), false);
+    const different = compareAccounts(keys('United States'), keys('Canada'));
+    assert.equal(different.reasons.some((reason) => reason.includes('countries are different')), true);
+});
+
+test('contacts: finds one person on two accounts', async () => {
+    const person = (accountId: string, accountGroup: string | undefined, phone: string | null, firstName = 'Dana') =>
+        contactKeys({ firstName, lastName: 'Holt', accountId, accountGroup, phone, emails: [] });
+    // The accounts are possible duplicates.
+    assert.deepEqual(compareContacts(person('A', 'A', null), person('B', 'A', null)).reasons, ['Same name on two accounts that are possible duplicates']);
+    assert.equal(compareContacts(person('A', 'A', null), person('B', 'A', null)).strength, 'Possible');
+    assert.equal(compareContacts(person('A', 'A', '415 555 0100'), person('B', 'A', '+1 415 555 0100')).score, 65);
+    assert.equal(compareContacts(person('A', 'A', null, 'Dan'), person('B', 'A', null, 'Daniel')).strength, 'Weak');
+    // The accounts are not duplicates. The name is not sufficient without the phone number.
+    assert.equal(compareContacts(person('A', undefined, null), person('B', undefined, null)).score, 0);
+    assert.equal(compareContacts(person('A', undefined, '415 555 0100'), person('B', undefined, '415 555 0100')).score, 60);
+    assert.equal(compareContacts(person('A', undefined, '415 555 0100'), person('B', undefined, '415 555 0199')).score, 0);
+    // The same account gives the same result as before.
+    assert.equal(compareContacts(person('A', undefined, null), person('A', undefined, null)).score, 50);
+
+    const found = await findContactPairs(new Map([
+        ['1', person('A', 'A', null)], ['2', person('B', 'A', null)], ['3', person('C', undefined, '415 555 0100')], ['4', person('D', undefined, '415 555 0100')]
+    ]));
+    assert.deepEqual(found.map((pair) => pair.ids.join('-')).sort(), ['1-2', '3-4']);
+});
+
+test('groups: puts accounts that are linked by pairs in one group', () => {
+    const groups = groupsOf([['B', 'C'], ['A', 'B'], ['X', 'Y']]);
+    assert.equal(groups.get('A'), groups.get('C'));
+    assert.equal(groups.get('B'), 'A');
+    assert.equal(groups.get('X'), groups.get('Y'));
+    assert.notEqual(groups.get('A'), groups.get('X'));
+    assert.equal(groups.get('Z'), undefined);
 });

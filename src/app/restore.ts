@@ -14,14 +14,16 @@ import type { Details, FieldChange } from './store.ts';
 import type { LogStatus, ObjectName, Outcome } from './types.ts';
 import { isSameValue, toText, toValue } from './values.ts';
 
-export function canRestore(action: string, status: LogStatus): boolean {
-    return action !== 'Restore' && (status === 'Completed' || status === 'Check');
+/** @param restoreEnded true if the restore period ended and the app removed its saved copies */
+export function canRestore(action: string, status: LogStatus, restoreEnded: boolean): boolean {
+    return action !== 'Restore' && !restoreEnded && (status === 'Completed' || status === 'Check');
 }
 
 export async function restoreChange(app: App, logId: number): Promise<Outcome> {
     return app.change(async () => {
+        app.store.endOldRestores();
         const log = app.store.one('SELECT * FROM log WHERE id = ?', logId);
-        if (!log || !canRestore(log.action, log.status)) {
+        if (!log || !canRestore(log.action, log.status, log.restore_ended === 1)) {
             throw new UserError('This change cannot be restored.');
         }
         const details = JSON.parse(log.details) as Details;

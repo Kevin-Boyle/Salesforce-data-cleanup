@@ -1,7 +1,7 @@
 /** The functions that the pages can call. The page gets the types of these functions from this file. */
 import type Anthropic from '@anthropic-ai/sdk';
 import type { App } from './app.ts';
-import { daysAgo, deleteAccounts, exportAccounts, listAccounts, listOwners, listPeople, nestAccount, reassignAccounts } from './accounts.ts';
+import { csvCell, daysAgo, deleteAccounts, exportAccounts, listAccounts, listOwners, listPeople, nestAccount, reassignAccounts } from './accounts.ts';
 import { checkKey } from './claude.ts';
 import { mergeRecords } from './merge.ts';
 import { countGrades, decidePair, findRecords, listPairs, type PairFilters } from './pairs.ts';
@@ -36,6 +36,8 @@ function summary(app: App): Summary {
 }
 
 function listLog(app: App, page: number): Page<LogEntry> {
+    // The app can stay open for many days, so do this each time the page opens.
+    app.store.endOldRestores();
     return {
         total: app.store.one('SELECT COUNT(*) AS total FROM log')!.total,
         rows: app.store.all(`SELECT * FROM log ORDER BY id DESC LIMIT ${LOG_PAGE_SIZE} OFFSET ?`, Math.max(0, Math.trunc(page)) * LOG_PAGE_SIZE).map((row) => ({
@@ -48,9 +50,31 @@ function listLog(app: App, page: number): Page<LogEntry> {
             notes: JSON.parse(row.details).notes,
             person: row.person,
             at: row.at,
-            canRestore: canRestore(row.action, row.status)
+            canRestore: canRestore(row.action, row.status, row.restore_ended === 1)
         }))
     };
+}
+
+/** Makes a file for a spreadsheet with all entries of the change log. It has no copies of records. */
+function exportLog(app: App): string {
+    const header = ['Time', 'Action', 'Result', 'Object', 'Record ID', 'Change', 'Notes', 'Person'];
+    const lines = app.store.all('SELECT * FROM log ORDER BY id').map((row) => [
+        row.at, row.action, row.status, row.object_name, row.record_id, row.summary, (JSON.parse(row.details).notes as string[]).join(' '), row.person
+    ]);
+    return `\uFEFF${[header, ...lines].map((line) => line.map(csvCell).join(',')).join('\r\n')}\r\n`;
+}
+
+/**
+ * Removes all entries of the change log, and the copies of records in them. After this, the app
+ * cannot put these changes back. A change that is in progress stays.
+ * @returns the number of entries that the app removed
+ */
+function clearLog(app: App): number {
+    return app.store.together(() => {
+        const { total } = app.store.one("SELECT COUNT(*) AS total FROM log WHERE status <> 'Started'")!;
+        app.store.run("DELETE FROM log WHERE status <> 'Started'");
+        return total as number;
+    });
 }
 
 export function createApi(app: App, runner: ResearchRunner, makeClaude: () => Anthropic) {
@@ -80,6 +104,8 @@ export function createApi(app: App, runner: ResearchRunner, makeClaude: () => An
         deleteAccounts: (ids: string[]) => deleteAccounts(app, ids),
         listPeople: async (days: number | null) => listPeople(app, days),
         listLog: async (page: number) => listLog(app, page),
+        exportLog: async () => exportLog(app),
+        clearLog: async () => clearLog(app),
         restore: (logId: number) => restoreChange(app, logId),
         planResearch: (ids: string[]) => planResearch(app, ids),
         startResearch: (ids: string[], limit: number) => runner.start(ids, limit),

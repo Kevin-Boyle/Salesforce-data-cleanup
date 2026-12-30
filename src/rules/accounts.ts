@@ -1,6 +1,7 @@
 import { companyDomain, hostOf, mainWord } from './domains.ts';
 import { Match } from './match.ts';
 import { cleanName, firstWord, initialsOf, isNameInside, isVerySimilar } from './names.ts';
+import { countryKey } from './places.ts';
 import { isBlank } from './text.ts';
 import { isPlaceholder } from './values.ts';
 
@@ -15,6 +16,7 @@ export interface AccountKeys {
     phone: string | null;
     linkedIn: string | null;
     city: string | null;
+    /** The two-letter code of the country, or the text if the app does not know the country. */
     country: string | null;
     contactDomains: Set<string>;
 }
@@ -41,7 +43,7 @@ export function accountKeys(source: AccountText): AccountKeys {
         phone: phoneKey(source.phone),
         linkedIn: linkedInKey(source.linkedIn),
         city: source.city?.trim().toLowerCase() || null,
-        country: source.country?.trim().toLowerCase() || null,
+        country: countryKey(source.country),
         contactDomains: new Set(source.contactDomains ?? [])
     };
 }

@@ -2,12 +2,14 @@
  * Keeps the scan results, the decisions, the settings and the change log in one SQLite file for
  * each Salesforce org. The file stays on this computer.
  */
-import { chmodSync, mkdirSync } from 'node:fs';
+import { chmodSync, mkdirSync, rmSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync, type SQLInputValue, type StatementSync } from 'node:sqlite';
 import type { LogAction, LogStatus, MergeRequest, ObjectName, RecordData, Settings } from './types.ts';
 
-const VERSION = 1;
+/** Salesforce keeps removed records in the Recycle Bin for this many days. A restore is not possible after that. */
+export const RESTORE_DAYS = 15;
+const DAY = 86_400_000;
 
 const SCHEMA = `
 CREATE TABLE users (id TEXT PRIMARY KEY, name TEXT NOT NULL, is_active INTEGER NOT NULL);
@@ -47,6 +49,17 @@ CREATE TABLE research_values (
 );
 CREATE INDEX research_values_research ON research_values (research_id);
 `;
+
+/**
+ * The steps that make the tables. Step 1 makes a new file. Each later step changes the tables of
+ * the version before it. Add a new step at the end. Do not change a step after a release, because
+ * the files of the users already have it.
+ */
+const UPGRADES = [
+    SCHEMA,
+    // 1 if the restore period ended and the app removed its saved copies of the records.
+    'ALTER TABLE log ADD COLUMN restore_ended INTEGER NOT NULL DEFAULT 0;'
+];
 
 export type Row = Record<string, any>;
 
@@ -107,12 +120,26 @@ export class Store {
         if (file !== ':memory:') {
             chmodSync(file, 0o600);
         }
-        this.database.exec('PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 3000;');
-        const version = this.one('PRAGMA user_version')!.user_version;
-        if (version === 0) {
-            this.together(() => this.database.exec(`${SCHEMA} PRAGMA user_version = ${VERSION};`));
-        } else if (version !== VERSION) {
-            throw new Error(`A different version of this app made ${file}. Move the file to a different folder to start again.`);
+        // With this setting, SQLite writes zeros over data that the app removes.
+        this.database.exec('PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 3000; PRAGMA secure_delete = ON;');
+        this.upgrade();
+    }
+
+    /** Changes the tables of an older file to the tables of this version. Keeps all data. */
+    private upgrade(): void {
+        const version = Number(this.one('PRAGMA user_version')!.user_version);
+        if (version > UPGRADES.length) {
+            throw new Error(`A newer version of this app made ${this.file}. Install the newest version of the app, or use a different data folder.`);
+        }
+        if (version > 0 && version < UPGRADES.length && this.file !== ':memory:') {
+            // If an upgrade step has a mistake, the user still has the data in this copy.
+            const copy = `${this.file}.version-${version}`;
+            rmSync(copy, { force: true });
+            this.database.prepare('VACUUM INTO ?').run(copy);
+            chmodSync(copy, 0o600);
+        }
+        for (let step = version; step < UPGRADES.length; step++) {
+            this.together(() => this.database.exec(`${UPGRADES[step]} PRAGMA user_version = ${step + 1};`));
         }
     }
 
@@ -181,6 +208,29 @@ export class Store {
 
     changeLog(id: number, status: LogStatus, details: Details): void {
         this.run('UPDATE log SET status = ?, details = ? WHERE id = ?', status, JSON.stringify(details), id);
+    }
+
+    /**
+     * Removes the saved copies of merged records when the restore period ended. Salesforce cannot
+     * bring the records back after that time, so the copies have no use. The summary and the notes stay.
+     * @returns the number of log entries that changed
+     */
+    endOldRestores(now = Date.now()): number {
+        const oldest = new Date(now - RESTORE_DAYS * DAY).toISOString();
+        const rows = this.all("SELECT id, action, details FROM log WHERE restore_ended = 0 AND action IN ('Merge', 'Delete') AND at < ?", oldest);
+        if (rows.length === 0) {
+            return 0;
+        }
+        this.together(() => {
+            for (const { id, action, details } of rows) {
+                const { notes } = JSON.parse(details) as Details;
+                const note = action === 'Merge'
+                    ? `The restore period of ${RESTORE_DAYS} days ended. The app removed its saved copy of the records.`
+                    : `The restore period of ${RESTORE_DAYS} days ended.`;
+                this.run('UPDATE log SET details = ?, restore_ended = 1 WHERE id = ?', JSON.stringify({ notes: [...notes, note] }), id);
+            }
+        });
+        return rows.length;
     }
 
     /** Removes records that are not in Salesforce now, and the open work for them. */

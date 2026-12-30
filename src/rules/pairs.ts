@@ -52,13 +52,40 @@ function contactShared(keys: ContactKeys): (string | null)[] {
         ...(keys.lastName === '' ? [] : emails.map((email) => key('near', `${keys.lastName}@${email.split('@')[1]}`)))
     ];
 }
-const nameOnAccount = (keys: ContactKeys, name: string) => (keys.accountId === null || name === '' ? null : `name:${keys.accountId}:${name}`);
+const nameOnAccount = (keys: ContactKeys, name: string) => (keys.accountGroup === null || name === '' ? null : `name:${keys.accountGroup}:${name}`);
+/** Finds one person on two accounts that the app did not find as duplicates. */
+const nameWithPhone = (keys: ContactKeys, name: string) => (keys.phone === null || name === '' ? null : `phone:${keys.phone}:${name}`);
 const contactRules: Rules<ContactKeys> = {
-    index: (keys) => [...contactShared(keys), nameOnAccount(keys, keys.lastName)],
+    index: (keys) => [...contactShared(keys), nameOnAccount(keys, keys.lastName), nameWithPhone(keys, keys.lastName)],
     // The first name and the last name can be in the wrong order.
-    search: (keys) => [...contactShared(keys), nameOnAccount(keys, keys.lastName), nameOnAccount(keys, keys.firstName)],
+    search: (keys) => [
+        ...contactShared(keys), nameOnAccount(keys, keys.lastName), nameOnAccount(keys, keys.firstName),
+        nameWithPhone(keys, keys.lastName), nameWithPhone(keys, keys.firstName)
+    ],
     compare: compareContacts
 };
+
+/**
+ * Puts accounts that are possible duplicates of each other in one group.
+ * @param pairs the pairs of account IDs
+ * @returns the group of each account that is in a pair. The name of a group is one of its account IDs.
+ */
+export function groupsOf(pairs: [string, string][]): Map<string, string> {
+    const parent = new Map<string, string>();
+    const top = (id: string): string => {
+        let found = id;
+        while (parent.get(found) !== undefined && parent.get(found) !== found) {
+            found = parent.get(found)!;
+        }
+        parent.set(id, found);
+        return found;
+    };
+    for (const [first, second] of pairs) {
+        const [a, b] = [top(first), top(second)];
+        parent.set(a < b ? b : a, a < b ? a : b);
+    }
+    return new Map([...parent.keys()].map((id) => [id, top(id)]));
+}
 
 async function findPairs<T>(records: Map<string, T>, rules: Rules<T>): Promise<FoundPair[]> {
     const byValue = new Map<string, string[]>();

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, test } from 'node:test';
+import { createApi } from '../src/app/api.ts';
 import { deleteAccounts, exportAccounts, csvCell, listAccounts, listPeople, nestAccount, reassignAccounts } from '../src/app/accounts.ts';
 import { closeUnfinished, mergeRecords } from '../src/app/merge.ts';
 import { decidePair, findRecords, listPairs } from '../src/app/pairs.ts';
@@ -49,6 +50,18 @@ test('scan: keeps decisions, and opens a dismissed pair again only with more evi
     world.org.get(pair.first.id)!.Phone = world.org.get(pair.second.id)!.Phone = '+49 40 555 0199';
     await runScan(world.app);
     assert.equal(listPairs(world.app, { objectName: 'Account' }).total, 3);
+});
+
+test('scan: finds one person on two accounts that are duplicates, but not after you say that the accounts are different', async () => {
+    const [first, second] = wind();
+    world.org.add('Contact', { FirstName: 'Dana', LastName: 'Holt', AccountId: first, Email: 'dana.holt@northwindturbines.example' });
+    world.org.add('Contact', { FirstName: 'Dana', LastName: 'Holt', AccountId: second, Email: 'dholt@mail.example' });
+    await runScan(world.app);
+    const pair = listPairs(world.app, { objectName: 'Contact', search: 'Dana' }).rows[0]!;
+    assert.deepEqual(pair.reasons, ['Same name on two accounts that are possible duplicates']);
+    decidePair(world.app, listPairs(world.app, { objectName: 'Account', search: 'Northwind' }).rows[0]!.id, 'Dismissed');
+    await runScan(world.app);
+    assert.equal(listPairs(world.app, { objectName: 'Contact', search: 'Dana' }).total, 0);
 });
 
 test('scan: an error keeps the results of the scan before', async () => {
@@ -204,6 +217,36 @@ test('start: marks a merge that did not finish', () => {
     world.app.store.addLog('Merge', 'Started', 'Account', null, 'Merge A into B', 'Robin', { notes: [] });
     closeUnfinished(world.app.store);
     assert.equal(lastLog().status, 'Check');
+});
+
+test('change log: removes the saved copies of the records when the restore period ended', async () => {
+    await mergeRecords(world.app, await windRequest());
+    const { id } = lastLog();
+    const DAY = 86_400_000;
+    assert.equal(world.app.store.endOldRestores(Date.now() + 14 * DAY), 0);
+    assert.equal(JSON.parse(lastLog().details).merge.records.length, 2);
+    assert.equal(world.app.store.endOldRestores(Date.now() + 16 * DAY), 1);
+    const details = JSON.parse(lastLog().details);
+    assert.equal(details.merge, undefined);
+    assert.match(details.notes.at(-1), /restore period of 15 days ended/);
+    assert.equal(lastLog().summary.startsWith('Merge Northwind Turbines'), true);
+    await assert.rejects(restoreChange(world.app, id), /cannot be restored/);
+    assert.equal(world.app.store.endOldRestores(Date.now() + 16 * DAY), 0);
+});
+
+test('change log: makes a file of all entries, and clears all entries except a change in progress', async () => {
+    const api = createApi(world.app, undefined as never, undefined as never);
+    await mergeRecords(world.app, await windRequest());
+    world.app.store.addLog('Merge', 'Started', 'Account', null, '=Merge A into B', 'Robin', { notes: [] });
+    const lines = (await api.exportLog()).trimEnd().split('\r\n');
+    assert.equal(lines[0], '\uFEFFTime,Action,Result,Object,Record ID,Change,Notes,Person');
+    assert.equal(lines.length, 3);
+    assert.match(lines[1]!, /Merge,Completed,Account,001\w+,"Merge Northwind Turbines into Northwind Turbines, Inc\."/);
+    assert.equal(lines[2]!.includes("'=Merge A into B"), true);
+    assert.equal(lines.join('').includes('northwindturbines.example'), false, 'The file must not have copies of records');
+    assert.equal(await api.clearLog(), 1);
+    assert.deepEqual(world.app.store.all('SELECT status FROM log').map((row) => row.status), ['Started']);
+    assert.equal(await api.clearLog(), 0);
 });
 
 test('nest: puts an account under a different account, but not in a circle', async () => {

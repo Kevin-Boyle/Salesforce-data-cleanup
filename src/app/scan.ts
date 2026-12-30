@@ -3,7 +3,7 @@ import { accountKeys, type AccountKeys } from '../rules/accounts.ts';
 import { contactKeys, type ContactKeys } from '../rules/contacts.ts';
 import { emailDomain } from '../rules/domains.ts';
 import { gradeAccount, GRADES, type Letter } from '../rules/grades.ts';
-import { findAccountPairs, findContactPairs, pairKey, type FoundPair } from '../rules/pairs.ts';
+import { findAccountPairs, findContactPairs, groupsOf, pairKey, type FoundPair } from '../rules/pairs.ts';
 import { isBlank } from '../rules/text.ts';
 import { isEmail } from '../rules/values.ts';
 import { messageOf, UserError } from '../salesforce/errors.ts';
@@ -131,11 +131,13 @@ function accountKeysOf({ accounts, contacts, settings }: Source): Map<string, Ac
     })]));
 }
 
-function contactKeysOf({ contacts, settings }: Source): Map<string, ContactKeys> {
+/** @param groups the group of each account that has a possible duplicate */
+function contactKeysOf({ contacts, settings }: Source, groups: Map<string, string>): Map<string, ContactKeys> {
     return new Map(contacts.map((contact) => [contact.Id, contactKeys({
         firstName: textIn(contact, 'FirstName'),
         lastName: textIn(contact, 'LastName'),
         accountId: textIn(contact, 'AccountId'),
+        accountGroup: groups.get(textIn(contact, 'AccountId') ?? ''),
         title: textIn(contact, 'Title'),
         phone: textIn(contact, 'Phone') ?? textIn(contact, 'MobilePhone'),
         linkedIn: textIn(contact, settings.contactLinkedInField),
@@ -194,7 +196,10 @@ export async function runScan(app: App): Promise<void> {
         step('Comparing accounts');
         const accountPairs = await findAccountPairs(accountKeysOf(source));
         step('Comparing contacts');
-        const contactPairs = await findContactPairs(contactKeysOf(source));
+        // One person can be on two accounts that are duplicates. Leave out the pairs that the user marked as not duplicates.
+        const notDuplicates = new Set(app.store.all("SELECT id FROM pairs WHERE object_name = 'Account' AND status = 'Dismissed'").map((row) => row.id));
+        const groups = groupsOf(accountPairs.map((pair) => pair.ids).filter((ids) => !notDuplicates.has(pairKey(...ids))));
+        const contactPairs = await findContactPairs(contactKeysOf(source, groups));
         step('Saving the results');
         app.store.together(() => {
             for (const table of ['users', 'accounts', 'contacts']) {
