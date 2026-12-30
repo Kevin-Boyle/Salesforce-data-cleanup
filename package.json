@@ -4,7 +4,7 @@
   "description": "Finds and merges duplicate accounts and contacts, and grades account data, in Salesforce. It runs on your computer.",
   "type": "module",
   "private": true,
-  "license": "UNLICENSED",
+  "license": "MIT",
   "engines": {
     "node": ">=22.18"
   },
